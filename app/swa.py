@@ -1550,7 +1550,8 @@ class BrowserSearcher:
         self._dismiss_cookie_banner()
         page.locator(FORM["origin"]).first.wait_for(state="visible", timeout=15_000)
         from . import pagewatch
-        pagewatch.check_structure(self, "Book a Flight form", self._uid())
+        # the return date is only on the form for a round trip; the form remembers either
+        pagewatch.check_structure(self, "Book a Flight form", self._uid(), ignore=(r"\breturnDate",))
         missing = pagewatch.check_elements(self, "Book a Flight form", {k: FORM[k] for k in (
             "origin", "dest", "date", "pax", "points", "submit")}, self._uid()) if pagewatch.enabled() else \
             [k for k in ("origin", "dest", "date", "pax", "points", "submit") if not page.locator(FORM[k]).count()]
