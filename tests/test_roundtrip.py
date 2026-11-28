@@ -118,7 +118,12 @@ def test_create_round_trip_watch_and_view_results(client, worker):
     worker.run_user(uid)
     page = client.get(f"/watches/{wid}").text
     assert "Best round trips" in page and "Fares by direction" in page and "tripType=roundtrip" in page
-    assert page.count("data-sortable") == 2                       # both tables sort by column
+    best = page.split("<h2>Best round trips</h2>")[1].split("<h2>Fares by direction</h2>")[0]
+    top, _, rest = best.partition('<details class="more-trips">')
+    pairs = rest.count("<tr class=") or top.count("<tr class=")
+    assert top.count("<tr class=") == min(5, pairs) and "best deals" in top        # the 5 best first
+    assert (f"All {pairs} date pairs</summary>" in rest) == (pairs > 5)            # the rest behind a toggle
+    assert pairs > 5 and page.count("data-sortable") == 3           # every table sorts by column
     assert 'data-sort="379.96"' in page                           # raw totals for numeric sorting
     assert "Round trip" in client.get("/").text
 
