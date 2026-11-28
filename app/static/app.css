@@ -434,6 +434,7 @@ a.card.kind p { margin: 0; color: var(--muted); flex: 1; }
 .heat-offcat { background-color: #9AA3B2; opacity: .55; }
 .heat-off { width: 1rem; height: .6rem; border-radius: 3px; background: #9AA3B2; opacity: .55; }
 .heat-taken { opacity: .3; }
+.heat-taken-key { width: .9rem; height: .9rem; border-radius: 4px; background: #304CB2; opacity: .3; }
 /* your current seat: a ring and a dot, readable on any colour */
 .heat-seat.heat-mine { position: relative; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #111B40; z-index: 1; opacity: 1; }
 .heat-seat.heat-mine::after { content: ""; position: absolute; inset: 0; margin: auto; width: .55rem; height: .55rem;
