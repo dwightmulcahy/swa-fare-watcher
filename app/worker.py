@@ -721,6 +721,22 @@ class Worker:
         with db.tx() as con:
             con.execute("UPDATE seat_jobs SET next_at=? WHERE status='watching' AND fails>0",
                         (now.isoformat(timespec="seconds"),))
+        # seat watches that finished with top seats before daily checks existed: give them the same
+        # daily check (spread over the next few hours) until departure
+        moved = 0
+        for j in db.query("SELECT j.* FROM seat_jobs j JOIN watches w ON w.id=j.watch_id "
+                          "WHERE j.status IN ('done', 'unchanged') AND j.held=0 AND w.active=1 AND w.seat_auto=1 "
+                          "AND (j.note LIKE '%top priority%' OR j.note LIKE '%best seat type%')"):
+            departs = dt.datetime.fromisoformat(j["opens_at"]) + dt.timedelta(hours=seats.OPEN_HOURS)
+            nxt = now + dt.timedelta(minutes=random.uniform(10, 360))
+            if nxt < departs - dt.timedelta(seconds=Worker.SEAT_STOP_BEFORE):
+                with db.tx() as con:
+                    moved += con.execute("UPDATE seat_jobs SET status='holding', held=1, next_at=?, updated=? "
+                                         "WHERE id=? AND status=?", (nxt.isoformat(timespec="seconds"), db.now(),
+                                                                     j["id"], j["status"])).rowcount
+        if moved:
+            applog.info(f"{moved} finished seat watch(es) now get a daily check that the top seat holds",
+                        source="seats")
 
     def start(self, scheduler=True):
         self.close_interrupted_runs()
