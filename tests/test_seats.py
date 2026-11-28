@@ -880,3 +880,20 @@ def test_watch_page_says_which_tie_breaker_won(client):
     with db.tx() as con:
         con.execute("UPDATE seat_jobs SET seats_now=? WHERE watch_id=?", (json.dumps(now), wid))
     assert "same priority; 4F wins on <b>a lower seat number</b>" in client.get(f"/watches/{wid}").text
+
+
+def test_watches_finished_before_daily_checks_get_them(client, worker):
+    from app.worker import Worker
+    from tests.conftest import future
+    wid, db = _seat_watch(client, future(10))
+    with db.tx() as con:
+        con.execute("UPDATE seat_jobs SET status='done', next_at=NULL, note=? WHERE watch_id=?",
+                    ("Done: 2 seat changes. Everyone has a seat in your top priority.", wid))
+    Worker.resume_seat_jobs()
+    j = db.one("SELECT * FROM seat_jobs WHERE watch_id=?", (wid,))
+    assert j["status"] == "holding" and j["held"] == 1 and j["next_at"]
+    with db.tx() as con:   # finished for another reason (e.g. cut-off): left alone
+        con.execute("UPDATE seat_jobs SET status='done', held=0, next_at=NULL, note='Online cut-off.' WHERE watch_id=?",
+                    (wid,))
+    Worker.resume_seat_jobs()
+    assert db.one("SELECT status FROM seat_jobs WHERE watch_id=?", (wid,))["status"] == "done"
