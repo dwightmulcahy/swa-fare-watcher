@@ -102,12 +102,17 @@ def check_elements(browser, page_name, selectors, user_id=None):
     return missing
 
 
-def check_structure(browser, page_name, user_id=None):
-    """Compare the page's form controls / landmarks with the last time; report a change."""
+def check_structure(browser, page_name, user_id=None, ignore=()):
+    """Compare the page's form controls / landmarks with the last time; report a change.
+    `ignore`: regexes for controls that come and go with the page's state (e.g. the return date,
+    only there for a round trip)."""
     if not enabled():
         return None
+    skip = [re.compile(x) for x in ignore]
+    def keep(xs):
+        return {x for x in xs if not any(r.search(x) for r in skip)}
     try:
-        now = set(browser.page.evaluate(STRUCTURE_JS))
+        now = keep(browser.page.evaluate(STRUCTURE_JS))
     except Exception:
         return None
     key, pend_key = f"pageshape:{page_name}", f"pageshape-pending:{page_name}"
@@ -115,7 +120,7 @@ def check_structure(browser, page_name, user_id=None):
     if prev is None:
         db.set_state(key, json.dumps(sorted(now)))
         return None
-    prev = set(json.loads(prev))
+    prev = keep(json.loads(prev))
     gone, new = sorted(prev - now), sorted(now - prev)
     if not gone and not new:
         db.set_state(pend_key, "")

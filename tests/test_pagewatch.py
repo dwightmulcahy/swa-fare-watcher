@@ -88,3 +88,20 @@ def test_off_switch(sent_with_files, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "page_watch", False)
     assert pagewatch.check_elements(FakeBrowser(FakePage(), tmp_path), "x", {"a": "#a"}) == []
     assert not sent_with_files
+
+
+def test_controls_that_depend_on_the_forms_state_are_ignored(sent_with_files, tmp_path):
+    """The return date is only on the Book a Flight form for a round trip (the Nov 28 false alarm)."""
+    _admin()
+    rt = ["form|f", "input|originationAirportCode", "input|returnDate|returnDate", "label|returnDateLabel"]
+    page = FakePage(structure=rt)
+    b = FakeBrowser(page, tmp_path)
+    ign = (r"\breturnDate",)
+    assert pagewatch.check_structure(b, "Book a Flight form", ignore=ign) is None        # baseline (round trip)
+    page.structure = rt[:2]                                                               # one-way: no return date
+    for _ in range(3):
+        assert pagewatch.check_structure(b, "Book a Flight form", ignore=ign) is None
+    assert not sent_with_files
+    page.structure = ["form|f"]                                                           # a real removal still counts
+    pagewatch.check_structure(b, "Book a Flight form", ignore=ign)
+    assert pagewatch.check_structure(b, "Book a Flight form", ignore=ign)[0] == ["input|originationAirportCode"]
