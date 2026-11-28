@@ -725,6 +725,7 @@ def test_heat_map_marks_your_current_seat(client):
         pg.reload()
         pg.wait_for_selector(".heat-seat", state="attached")
         assert pg.eval_on_selector_all(".heat-mine", "els => els.map(e => e.dataset.seat)") == ["11F"]   # the real map says
+        assert "faded: taken" in pg.inner_text(".heat-legend")
         db.save_seat_maps(wid, [{"flight": "Flight 1 of 1 HOU to LIR", "plane": "Boeing 737-700",
                                  "seats": seats_700()}])
         pg.reload()
