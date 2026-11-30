@@ -196,3 +196,10 @@ def test_unreadable_points_calendar_still_uses_cash_lows(worker, sent):
     msgs = [r["message"] for r in db.query("SELECT message FROM logs WHERE watch_id=?", (wid,))]
     assert any("points calendar unreadable; choosing dates by the other currency" in m for m in msgs)
     assert not any("calendar unreadable; searching every date" in m for m in msgs)
+
+
+def test_refused_calendar_is_named():
+    refused = [("u/select-dates", {"code": 403050700}), ("u/placements", {"success": True})]
+    assert swa._refused(refused) == ["403050700"]
+    assert "Southwest refused the request: code 403050700" in swa._api_errors(refused)
+    assert swa._refused([("u", {"code": 200, "x": 1})]) == []

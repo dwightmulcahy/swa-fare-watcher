@@ -232,9 +232,18 @@ def _amount(v, depth=0):
     return None
 
 
+def _refused(payloads):
+    """Southwest's bare {"code": 403...} answer ("Sorry, we found some errors... unable to process your
+    request"): the request was refused, typically by bot protection, rather than malformed."""
+    return [str(p["code"]) for _, p in payloads
+            if isinstance(p, dict) and set(p) == {"code"} and str(p["code"]).startswith("403")]
+
+
 def _api_errors(payloads):
     """", Southwest said VALIDATION__X" from failed API responses, for the log."""
     codes = []
+    if _refused(payloads):
+        return f" (Southwest refused the request: code {', '.join(dict.fromkeys(_refused(payloads)))})"
     for _, p in payloads:
         if isinstance(p, dict) and p.get("success") is False:
             for e in ((p.get("notifications") or {}).get("fieldErrors") or []) + \
@@ -1871,6 +1880,7 @@ class BrowserSearcher:
         return self.profile_key if isinstance(self.profile_key, int) else None
 
     _cal_shown = None        # (origin, dest, month, adults, fare_type) of the calendar on screen
+    _cal_refused = False     # Southwest refused a calendar this session: search dates one by one instead
     _cal_toggle_works = None
     _cal_tabs_work = None
 
@@ -1898,6 +1908,8 @@ class BrowserSearcher:
         another month is a click on its month tab, and the other currency a click on its
         Dollars/Points switch, instead of a new page load. Raw data is saved to debug/calendar/."""
         tag = f"calendar-{origin}-{dest}-{date[:7]}-{fare_type}"
+        if self._cal_refused:   # asking again the same session would only look more like a bot
+            return None
         if not self._warmed:
             self.warm_up()
         key = (origin, dest, date[:7], adults)
@@ -1950,6 +1962,13 @@ class BrowserSearcher:
             self._cal_shown = (*key, fare_type)
             return days
         self.check_blocked("calendar")
+        if _refused(payloads):
+            self._cal_refused = True
+            codes = ", ".join(dict.fromkeys(_refused(payloads)))
+            applog.warn(f"{tag}: Southwest refused the calendar (code {codes}, its \"unable to process your request\" "
+                        "error); searching each date instead for the rest of this session.",
+                        source="search", user_id=self._uid(), attachment=self.capture(tag))
+            return None
         # Nothing recognisable: keep every JSON response so the parser can be fixed from them
         raw = self._save_json(tag + "-all", [{"url": u, "data": d} for u, d in payloads], sub="calendar")
         applog.warn(f"{tag}: couldn't find daily fares in {len(payloads)} data response(s)"

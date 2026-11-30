@@ -1,0 +1,10 @@
+<!doctype html><title>Low Fare Calendar | Southwest Airlines</title>
+<body><h1>Select dates</h1>
+<div id="err" role="alert" hidden><h2>Sorry, we found some errors...</h2>
+<p>We are unable to process your request. Please try again.</p></div>
+<script>
+window.calendarFetches = (window.calendarFetches || 0);
+fetch("calendar-refused.json").then((r) => r.json()).then(() => {
+  window.calendarFetches++; document.getElementById("err").hidden = false;
+});
+</script>
