@@ -1,0 +1,16 @@
+{# Seat heat map: on the seat watch form (live, from the form's priorities) and on the watch page
+   (read-only, from the saved ones in heat-data "prefs"). #}
+    <div class="seat-heat" id="seat-heat">
+      <div class="seat-heat-head">
+        <span class="label">{{ heat_title|default("How seats rank with these priorities") }}</span>
+        <select id="heat-plane" aria-label="Seat map">{% set hmaps = seats.heat_maps(w if w.id else none) %}{% for name in hmaps %}
+          <option>{{ name }}</option>{% endfor %}</select>
+        <label class="check small"><input type="checkbox" id="heat-window" checked> within 48 h of departure</label>
+      </div>
+      <div class="heat-wrap">
+        <div class="heat-grid" id="heat-grid" role="img" aria-label="Seat map coloured by priority"></div>
+        <div class="heat-tip" id="heat-tip" role="tooltip" hidden></div>
+      </div>
+      <div class="heat-legend" aria-hidden="true"><span>Priority {{ seats.MAX_PRIORITY }}</span><span class="heat-scale"></span><span>Priority 1</span><span class="heat-off"></span><span>Off</span><span class="heat-mine-key"></span><span>your seat</span><span class="heat-taken-key"></span><span>faded: taken</span></div>
+      <p class="hint">Colour = the priority each seat matches; hover or tab to a seat for which one and why. Outlined = the seat it would pick (the best your status gets free); hatched seats aren't free for your status at that time; the dot is your seat now. "Your flight" maps are this booking's real seat map as last seen (faded = taken); the others are Southwest's plane layouts (the -800 approximate).</p>
+    </div>

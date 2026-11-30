@@ -1,9 +1,10 @@
-// Seat preference heat map on the seat watch form (a file, not inline: the CSP allows only
-// scripts from this site). Reads its data from <script type="application/json" id="heat-data">.
+// Seat preference heat map on the seat watch form, and read-only on the watch page (a file, not
+// inline: the CSP allows only scripts from this site). Reads its data from <script type="application/json"
+// id="heat-data">; with no form around it, the saved priorities in its "prefs" are used.
 // Classifies and ranks seats exactly like app/seats.py (a browser test compares the two).
 (() => {
   const D = JSON.parse(document.getElementById("heat-data").textContent);
-  const form = document.getElementById("seat-heat").closest("form");
+  const form = document.getElementById("seat-heat").closest("form");   // null on the watch page
   const grid = document.getElementById("heat-grid"), plane = document.getElementById("heat-plane"),
         win = document.getElementById("heat-window"), tip = document.getElementById("heat-tip");
   const CATS = Object.keys(D.categories);
@@ -25,6 +26,7 @@
             std_aisle: std && a.pos === "aisle", middle: a.pos === "middle"}[cat];
   };
   const prefs = () => {
+    if (!form) return D.prefs;
     const pri = {};
     CATS.forEach((k) => { const v = Number(form.querySelector(`[name=prio_${k}]`)?.value || 0); pri[k] = v || null; });
     const order = (form.querySelector("#tiebreak-order")?.value || D.tiebreaks.join(",")).split(",");
@@ -86,7 +88,7 @@
 
   const draw = () => {
     const p = prefs(), seats = D.maps[plane.value];
-    const status = (form.querySelector("[name=seat_status]") || {}).value || "none";
+    const status = form ? (form.querySelector("[name=seat_status]") || {}).value || "none" : D.status_key || "none";
     const free = new Set(D.status[status][win.checked ? "window" : "booking"]);
     // your seat: the real map says which (selected); on a plane layout, the seat(s) from the last check
     const real = seats.some((s) => s.selected);
@@ -134,8 +136,10 @@
       grid.append(row);
     }
   };
-  form.addEventListener("change", draw);
-  form.addEventListener("prio-change", draw);
+  if (form) {
+    form.addEventListener("change", draw);
+    form.addEventListener("prio-change", draw);
+  }
   plane.addEventListener("change", draw);
   draw();
 })();
