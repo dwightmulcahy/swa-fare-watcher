@@ -25,9 +25,11 @@ RESEND_DAYS = 7
 STRUCTURE_JS = """() => {
   const keep = (v) => (v || "").replace(/[0-9]+/g, "#").replace(/__[A-Za-z0-9]{5}\\b/g, "");
   const out = new Set();
-  const popup = "[role=dialog], [role=alertdialog], [aria-modal=true], dialog, [id^=onetrust], #onetrust-consent-sdk";
+  // pop-ups and open drop-down lists (airport suggestions etc.) come and go: not the page's structure
+  const popup = "[role=dialog], [role=alertdialog], [aria-modal=true], dialog, [id^=onetrust], #onetrust-consent-sdk, " +
+                "[role=listbox], [role=option], [role=menu]";
   document.querySelectorAll("form, input, select, textarea, button, [role=radio], [role=tab], [data-test], main, nav").forEach((e) => {
-    if (e.closest(popup)) return;             // pop-ups come and go: not the page's structure
+    if (e.closest(popup)) return;
     const t = e.tagName.toLowerCase(), role = e.getAttribute("role") || "", id = keep(e.id),
           name = keep(e.getAttribute("name")), test = keep(e.getAttribute("data-test"));
     if (t === "button" && !id && !name && !test) return;      // plain buttons: too many, too varied
