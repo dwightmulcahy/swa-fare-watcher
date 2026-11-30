@@ -857,3 +857,18 @@ def test_human_click_scrolls_a_seat_out_from_under_a_sticky_bar(monkeypatch, tmp
         b.page.wait_for_timeout(300)
         where = b.page.evaluate("[innerWidth, innerHeight, scrollY, document.getElementById('seat').getBoundingClientRect().top]")
         assert b.page.evaluate("window.hit") == "seat", f"window/scroll/seat top: {where}, pointer {h.pos}"
+
+
+def test_page_structure_leaves_out_open_suggestion_lists(monkeypatch, tmp_path):
+    """Nov 29: the airport suggestions (checkboxes named "Miami, FL - MIA" …) were open when the page
+    was last read, so their closing looked like a change."""
+    from app import swa
+    from app.config import settings
+    from app.pagewatch import STRUCTURE_JS
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    with swa.BrowserSearcher(profile_key="t-structure", human=False) as b:
+        b.page.set_content("""<form><input id="destinationAirportCode" role="combobox" aria-controls="l">
+          <ul id="l" role="listbox"><li role="option"><input type="checkbox" name="Miami, FL - MIA"></li></ul>
+          <div role="dialog"><input name="promo"></div></form>""")
+        got = b.page.evaluate(STRUCTURE_JS)
+    assert got == ["form", "input|combobox|destinationAirportCode"]
