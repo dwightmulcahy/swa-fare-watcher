@@ -897,3 +897,14 @@ def test_watches_finished_before_daily_checks_get_them(client, worker):
                     (wid,))
     Worker.resume_seat_jobs()
     assert db.one("SELECT status FROM seat_jobs WHERE watch_id=?", (wid,))["status"] == "done"
+
+
+def test_watch_page_shows_the_heat_map_with_the_saved_priorities(client):
+    from tests.conftest import future
+    wid, db = _seat_watch(client, future(10))
+    page = client.get(f"/watches/{wid}").text
+    assert 'id="heat-grid"' in page and "seat-heat.js" in page and "this watch&#39;s priorities" in page
+    data = json.loads(page.split('<script type="application/json" id="heat-data">')[1].split("</script>")[0])
+    sp = seats.prefs_of(db.one("SELECT * FROM watches WHERE id=?", (wid,)))
+    assert data["prefs"] == {"pri": sp["priorities"], "pos": sp["position"], "tie": sp["tiebreak"],
+                             "fallback": sp["fallback"]} and data["maps"]

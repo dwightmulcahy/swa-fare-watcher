@@ -72,6 +72,15 @@
   </div>{% endfor %}
 </section>
 {% endif %}
+{% if kind == 'seats' and seats.heat_maps(w) %}{% set sp = seat_prefs(w) %}
+<section class="card">
+  {% set heat_title = "How seats rank with this watch's priorities" %}
+  {% include "_seat_heat.html" %}
+  <p class="hint"><a href="/watches/{{ w.id }}/edit#seat-prio">Change the priorities</a></p>
+  <script type="application/json" id="heat-data">{{ {"maps": seats.heat_maps(w), "mine": my_seats(w), "status": seats.status_table(), "categories": seats.CATEGORIES, "max": seats.MAX_PRIORITY, "tiebreaks": seats.TIEBREAKS|list, "status_key": w.seat_status or "none", "prefs": {"pri": sp.priorities, "pos": sp.position, "tie": sp.tiebreak, "fallback": sp.fallback}}|tojson }}</script>
+  <script src="{{ asset('seat-heat.js') }}" defer></script>
+</section>
+{% endif %}
 {% if seat_history %}
 {% macro seatlbl(s) %}<b>{{ s.describe }}</b> <span class="pill {{ 'good' if s.priority == 1 else '' }}">{{ s.label or ('score %d' % (s.score|round|int)) }}</span>{% endmacro %}
 <section class="card seat-history">
