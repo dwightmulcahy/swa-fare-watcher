@@ -70,6 +70,7 @@ FORM = {
     "points": '[role=checkbox][aria-labelledby="showFareInPoints-id"]',
     "calendar": '[role=checkbox][aria-labelledby="lowFareCalendar-id"]',
     "submit": "#flightBookingSubmit",
+    "recent": '[role=combobox][aria-label="Recent searches"]',
     # the ⇄ between Depart and Arrive (its svg: "Click to reverse the departure and arrival airports")
     "swap": 'button[class*="switcheroo"], button:has(svg[aria-label*="reverse the departure" i])',
 }
@@ -1571,6 +1572,7 @@ class BrowserSearcher:
             self._click(trip)
             listbox = trip.get_attribute("aria-controls", timeout=5000)
             self._click(page.locator(f'[id="{listbox}"] [role=option]', has_text="One-way").first)
+        self._use_recent_search(origin, dest, date)
         # The form remembers the last search. If Arrive already holds our departure airport, typing
         # it into Depart is an "Invalid route with departure airport" (no suggestion is offered), so
         # change Arrive first, as a person would after seeing that.
@@ -1618,6 +1620,46 @@ class BrowserSearcher:
         if page.locator(FORM["calendar"]).count():
             self._set_checkbox(FORM["calendar"], calendar)
         return page.locator(FORM["submit"]).first
+
+    RECENT_SHARE = 0.75   # how often a route in Recent searches is picked from there instead of typed
+
+    def _use_recent_search(self, origin, dest, date):
+        """People pick a route they searched before from "Recent searches" instead of typing it again:
+        do the same (most of the time) when ours is listed one-way, the same date first. Fills Depart,
+        Arrive and usually the date; whatever doesn't match is fixed by the usual steps after."""
+        page = self.page
+        box = page.locator(FORM["recent"]).first
+        try:
+            if not box.count() or not box.is_visible() or random.random() >= self.RECENT_SHARE:
+                return False
+            self._click(box)
+            items = page.locator(f'[id="{box.get_attribute("aria-controls", timeout=3000)}"] [role=option]')
+            items.first.wait_for(state="visible", timeout=3000)
+            d = dt.date.fromisoformat(date)
+            best = None
+            for i in range(items.count()):
+                it = items.nth(i)
+                route = " ".join(it.locator('[class*="itineraryOriginDestination"]').inner_text(timeout=2000).split())
+                when = " ".join(it.locator('[class*="itineraryDates"]').inner_text(timeout=2000).split())
+                if route != f"{origin} - {dest}" or " - " in when:        # another route, or a round trip
+                    continue
+                same_day = re.search(rf"\b{d:%b}\.? {d.day}\b", when) is not None
+                if best is None or same_day:
+                    best = it
+                if same_day:
+                    break
+            if best is None:
+                box.press("Escape")
+                return False
+            self._click(best)
+            self._beat(0.4, 1.0)
+            return True
+        except Exception:
+            try:
+                page.keyboard.press("Escape")
+            except Exception:
+                pass
+            return False
 
     def _form_failed(self, tag, e):
         self._form_works = False

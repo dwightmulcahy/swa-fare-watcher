@@ -800,6 +800,35 @@ def test_form_remembering_our_departure_in_arrive_is_filled_arrive_first(site, m
 
 
 
+def test_form_picks_the_route_from_recent_searches(site, monkeypatch, tmp_path):
+    """Searching the same route again, a person picks it from "Recent searches" instead of typing it."""
+    from app import swa
+    from app.config import settings
+
+    monkeypatch.setattr(swa, "SEARCH_URL", site.replace("index.html", "select-depart.html"))
+    monkeypatch.setattr(settings, "home_url", site.replace("index.html", "home-menu.html"))
+    monkeypatch.setattr(settings, "book_url", site.replace("index.html", "book.html"))
+    monkeypatch.setattr(settings, "form_share", 1.0)
+    monkeypatch.setattr(settings, "debug_dir", tmp_path / "debug")
+    monkeypatch.setattr(swa.BrowserSearcher, "RECENT_SHARE", 1.0)
+    with swa.BrowserSearcher(profile_key="t-form-recent", human=False) as b:
+        b._warmed = True
+        _shopping_route(b, {("POINTS", "2027-01-02"): "12,000", ("POINTS", "2027-01-09"): "13,000"})
+        b.page.goto(settings.home_url)
+        b.page.evaluate("""localStorage.setItem('recent', JSON.stringify([
+            {o: 'SJO', d: 'JAX', date: '2027-01-02', ret: '2027-01-20'},
+            {o: 'LIR', d: 'HOU', date: '2027-01-02'}, {o: 'SJO', d: 'JAX', date: '2027-01-09'},
+            {o: 'SJO', d: 'JAX', date: '2027-01-02'}]))""")
+        typed = []
+        real = b._type
+        monkeypatch.setattr(b, "_type", lambda el, text: typed.append(text) or real(el, text))
+        got = b.search("SJO", "JAX", "2027-01-02", 1, "POINTS")
+        used = b.page.evaluate("localStorage.getItem('usedRecent')")
+        url = b.page.url
+    assert got and used == "1" and "originationAirportCode=SJO" in url and "departureDate=2027-01-02" in url
+    assert not [x for x in typed if x in ("SJO", "JAX") or "San Jose" in x or "Jacksonville" in x]   # not typed
+    assert "01/02" not in typed                                     # the same-day entry filled the date too
+
 def test_form_remembering_the_reverse_route_is_swapped_first(site, monkeypatch, tmp_path):
     """The last search was the other way round (JAX → SJO when we want SJO → JAX): each field leaves the
     other's airport out of its suggestions, so neither order works ("no suggestion for DAL", Nov 27).
