@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
-from . import applog
+from . import applog, db
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -1881,6 +1881,7 @@ class BrowserSearcher:
 
     _cal_shown = None        # (origin, dest, month, adults, fare_type) of the calendar on screen
     _cal_refused = False     # Southwest refused a calendar this session: search dates one by one instead
+    CAL_REFUSED_DAYS = 7     # ...and that route's calendar isn't asked for again for this long
     _cal_toggle_works = None
     _cal_tabs_work = None
 
@@ -1910,6 +1911,10 @@ class BrowserSearcher:
         tag = f"calendar-{origin}-{dest}-{date[:7]}-{fare_type}"
         if self._cal_refused:   # asking again the same session would only look more like a bot
             return None
+        since = db.get_state(f"calendar-refused:{origin}-{dest}")
+        if since and dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(since) < \
+                dt.timedelta(days=self.CAL_REFUSED_DAYS):
+            return None         # refused lately for this route (e.g. it's international): dates one by one
         if not self._warmed:
             self.warm_up()
         key = (origin, dest, date[:7], adults)
@@ -1923,6 +1928,8 @@ class BrowserSearcher:
             if days is not None:
                 self._cal_shown = (*key, fare_type)
                 return days
+            if self._cal_refused:   # Southwest said no; the address would get the same answer
+                return None
         if fare_type == "POINTS":
             # Southwest rejects the points calendar's address (VALIDATION__CURRENCY_CODE__REQUIRED):
             # open the dollars calendar there and switch it to Points, as a person would
@@ -1963,11 +1970,7 @@ class BrowserSearcher:
             return days
         self.check_blocked("calendar")
         if _refused(payloads):
-            self._cal_refused = True
-            codes = ", ".join(dict.fromkeys(_refused(payloads)))
-            applog.warn(f"{tag}: Southwest refused the calendar (code {codes}, its \"unable to process your request\" "
-                        "error); searching each date instead for the rest of this session.",
-                        source="search", user_id=self._uid(), attachment=self.capture(tag))
+            self._calendar_refused(origin, dest, tag, payloads)
             return None
         # Nothing recognisable: keep every JSON response so the parser can be fixed from them
         raw = self._save_json(tag + "-all", [{"url": u, "data": d} for u, d in payloads], sub="calendar")
@@ -1975,6 +1978,17 @@ class BrowserSearcher:
                     f"{_api_errors(payloads)}; saved to {raw}. Falling back to searching each date.",
                     source="search", user_id=self._uid(), attachment=self.capture(tag))
         return None
+
+    def _calendar_refused(self, origin, dest, tag, payloads):
+        """Southwest answered the calendar with {"code": 403...}: no more calendars this session, and none
+        for this route for CAL_REFUSED_DAYS (asking again soon would only look more like a bot)."""
+        self._cal_refused = True
+        db.set_state(f"calendar-refused:{origin}-{dest}", dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
+        codes = ", ".join(dict.fromkeys(_refused(payloads)))
+        until = (dt.date.today() + dt.timedelta(days=self.CAL_REFUSED_DAYS)).strftime("%b %-d")
+        applog.warn(f"{tag}: Southwest refused the calendar (code {codes}, its \"unable to process your request\" "
+                    f"error); searching each date instead for the rest of this session, and for {origin}→{dest} "
+                    f"until {until}.", source="search", user_id=self._uid(), attachment=self.capture(tag))
 
     def _form_calendar(self, origin, dest, date, adults, fare_type, tag):
         """Open the calendar from the Book a Flight form ("Search with low fare calendar", plus
@@ -1996,6 +2010,9 @@ class BrowserSearcher:
             return None
         if not days or not any(d.startswith(date[:7]) for d in days):
             self.check_blocked("calendar")
+            if _refused(payloads):   # the form worked; Southwest refused the calendar
+                self._calendar_refused(origin, dest, tag, payloads)
+                return None
             self._form_failed(tag, RuntimeError(f"no fares for {date[:7]} came back{_api_errors(payloads)}"))
             return None
         if self._form_works is None:
