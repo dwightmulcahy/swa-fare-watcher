@@ -5,6 +5,9 @@
   <div aria-controls="trip-list" aria-expanded="false" aria-label="Trip type options" role="combobox" tabindex="0" id="trip"><span>Round-trip</span></div>
   <ul id="trip-list" role="listbox" hidden>
     <li role="option" aria-selected="false">One-way</li><li role="option" aria-selected="true">Round-trip</li></ul>
+  <label data-test="recentSearchLabel" for="recentSearch">Recent searches</label>
+  <div aria-controls="recent-list" aria-expanded="false" aria-label="Recent searches" class="trigger__cIMrN" role="combobox" tabindex="0" id="recent"><span>Select search</span></div>
+  <ul class="list__lTW+y" id="recent-list" role="listbox" hidden></ul>
   <input aria-autocomplete="list" aria-controls="origin-list" id="originationAirportCode" role="combobox" type="text" value="LIR">
   <ul id="origin-list" role="listbox"></ul>
   <button aria-label="" class="switcherooButton__vK8VI button__mvieo" role="button" type="button" id="swap"><div class="iconContainer__V2n87"><span class="circle__C2zzV"><svg aria-label="Click to reverse the departure and arrival airports" role="img" viewBox="0 0 36 36" width="22" height="22"><polygon points="25.5,20.8 14.4,20.8 14.4,16.8 7.9,22.6 14.4,28.4 14.4,24.7 25.5,24.7"></polygon></svg></span></div></button>
@@ -69,6 +72,28 @@ paxbox.querySelector('[aria-label="dec"]').onclick = () => { pax.value = String(
 pax.addEventListener("keydown", (e) => { if (e.key === "Escape") paxbox.hidden = true; });
 document.querySelectorAll("[role=checkbox]").forEach((c) => c.onclick = () =>
   c.setAttribute("aria-checked", String(c.getAttribute("aria-checked") !== "true")));
+// Recent searches, like the real one: route + date, newest first, picked to fill the form
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const recent = JSON.parse(localStorage.getItem("recent") || "[]"), rlist = document.getElementById("recent-list");
+recent.forEach((r, i) => {
+  const li = document.createElement("li");
+  li.setAttribute("role", "option"); li.className = "dropDownListItem__ya62x"; li.id = "recent-item-" + i;
+  const [y, m, d] = r.date.split("-");
+  li.innerHTML = `<div class="labelContainer__xzAln"><div class="itineraryOriginDestination__4YjHW">${r.o} - ${r.d}</div>` +
+    `<div class="itineraryDates__yiMXj"><div class="bodyLarge__4OhHw">Wed, ${MON[+m - 1]}. ${+d}</div>` +
+    (r.ret ? `&nbsp;-&nbsp;<div class="bodyLarge__4OhHw">Fri, ${MON[+r.ret.split("-")[1] - 1]}. ${+r.ret.split("-")[2]}</div>` : "") +
+    `</div></div>`;   // a round trip, as on the real page
+  li.onclick = () => {
+    if (r.ret) window.pickedRoundTrip = true;
+    document.getElementById("originationAirportCode").value = r.o;
+    document.getElementById("destinationAirportCode").value = r.d;
+    document.getElementById("departureDate").value = `${m}/${d}`;
+    rlist.hidden = true; window.usedRecent = (window.usedRecent || 0) + 1;
+    localStorage.setItem("usedRecent", String(window.usedRecent));
+  };
+  rlist.append(li);
+});
+document.getElementById("recent").onclick = () => { rlist.hidden = false; };
 document.getElementById("flightBookingSubmit").onclick = () => {
   const [m, d] = document.getElementById("departureDate").value.split("/");
   const now = new Date(), y = (+m < now.getMonth() + 1) ? now.getFullYear() + 1 : now.getFullYear();
@@ -77,6 +102,8 @@ document.getElementById("flightBookingSubmit").onclick = () => {
   const q = new URLSearchParams({ originationAirportCode: document.getElementById("originationAirportCode").value,
     destinationAirportCode: document.getElementById("destinationAirportCode").value,
     departureDate: `${y}-${m}-${d}`, fareType: pts ? "POINTS" : "USD", adultPassengersCount: pax.value, tripType: "oneway" });
+  const entry = {o: q.get("originationAirportCode"), d: q.get("destinationAirportCode"), date: q.get("departureDate")};
+  localStorage.setItem("recent", JSON.stringify([entry, ...recent.filter((r) => JSON.stringify(r) !== JSON.stringify(entry))].slice(0, 3)));
   if (cal) q.set("via", "form");   // the real form opens the calendar in-app; only its bare address is rejected
   location.href = (cal ? "calendar.html?" : "select-depart.html?") + q.toString();
 };
