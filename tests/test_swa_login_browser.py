@@ -283,9 +283,17 @@ def test_refused_calendar_is_not_asked_again_this_session(site, monkeypatch, tmp
         loads = []
         b.page.on("framenavigated", lambda f: f == b.page.main_frame and loads.append(f.url))
         assert b.calendar("JAX", "LIR", "2027-05-01", 1, "USD") is None
-    assert loads == []                                                       # not asked again
+        assert loads == []                                                   # not asked again
     msg = db.one("SELECT message FROM logs WHERE message LIKE '%refused the calendar%'")["message"]
-    assert "code 403050700" in msg and "rest of this session" in msg
+    assert "code 403050700" in msg and "rest of this session" in msg and "JAX→LIR until" in msg
+    with BrowserSearcher(profile_key="t-cal-refused", human=False) as b:   # a later session
+        b._warmed = True
+        loads = []
+        b.page.on("framenavigated", lambda f: f == b.page.main_frame and loads.append(f.url))
+        assert b.calendar("JAX", "LIR", "2027-06-01", 1, "USD") is None
+        assert loads == []                                                   # the route is skipped for a week
+        b.calendar("AUS", "BWI", "2027-06-01", 1, "USD")
+        assert loads                                                         # other routes still ask
 
 def test_points_calendar_without_the_form_opens_dollars_and_switches(site, monkeypatch, tmp_path):
     from app.config import settings
