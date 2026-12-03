@@ -263,14 +263,15 @@ def test_calendar_months_by_tab_and_currency_by_switch_on_one_page(site, monkeyp
 
 
 
-def test_refused_calendar_is_not_asked_again_this_session(site, monkeypatch, tmp_path):
-    """{"code": 403050700} and "Sorry, we found some errors" (Nov 28): say so, and search dates one by one
-    for the rest of the session instead of asking for more calendars."""
-    from app import db
+def test_refused_calendar_is_a_bot_block(site, monkeypatch, tmp_path):
+    """{"code": 403050700} and "Sorry, we found some errors" is Southwest's bot detection (it used to
+    answer 429): stop like any block, so the run pauses instead of pushing on."""
+    import pytest
+
+    from app import db, swa
     from app.config import settings
     from app.swa import BrowserSearcher
 
-    from app import swa
     monkeypatch.setattr(swa, "CALENDAR_WAIT", 5)
     monkeypatch.setattr(settings, "calendar_url", site.replace("index.html", "calendar-refused.html"))
     monkeypatch.setattr(settings, "form_share", 0.0)
@@ -279,21 +280,9 @@ def test_refused_calendar_is_not_asked_again_this_session(site, monkeypatch, tmp
     db.init()
     with BrowserSearcher(profile_key="t-cal-refused", human=False) as b:
         b._warmed = True
-        assert b.calendar("JAX", "LIR", "2027-04-01", 1, "USD") is None
-        loads = []
-        b.page.on("framenavigated", lambda f: f == b.page.main_frame and loads.append(f.url))
-        assert b.calendar("JAX", "LIR", "2027-05-01", 1, "USD") is None
-        assert loads == []                                                   # not asked again
-    msg = db.one("SELECT message FROM logs WHERE message LIKE '%refused the calendar%'")["message"]
-    assert "code 403050700" in msg and "rest of this session" in msg and "JAX→LIR until" in msg
-    with BrowserSearcher(profile_key="t-cal-refused", human=False) as b:   # a later session
-        b._warmed = True
-        loads = []
-        b.page.on("framenavigated", lambda f: f == b.page.main_frame and loads.append(f.url))
-        assert b.calendar("JAX", "LIR", "2027-06-01", 1, "USD") is None
-        assert loads == []                                                   # the route is skipped for a week
-        b.calendar("AUS", "BWI", "2027-06-01", 1, "USD")
-        assert loads                                                         # other routes still ask
+        with pytest.raises(swa.Blocked) as e:
+            b.calendar("JAX", "LIR", "2027-04-01", 1, "USD")
+    assert e.value.where == "calendar" and "403050700" in e.value.reason and "bot detection" in e.value.reason
 
 def test_points_calendar_without_the_form_opens_dollars_and_switches(site, monkeypatch, tmp_path):
     from app.config import settings
