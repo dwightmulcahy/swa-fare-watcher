@@ -208,7 +208,8 @@ Admins can edit every setting under **Admin → Settings (.env)**. It saves the 
 | `DEFAULT_MAX_WATCHES`, `DEFAULT_MAX_SEARCHES_PER_DAY` | `5`, `40` | Pre-filled limits for new users |
 | `MAX_DATES_PER_WATCH` | `31` | Hard cap on dates per watch |
 | `SWA_SEARCH_DELAY` | `8,20` | Random pause range between searches (seconds) |
-| `SWA_BLOCK_PAUSE_HOURS` | `36` | If Southwest shows a block or challenge page, the run stops immediately and that user's scheduled runs pause this long (they're emailed; *Search now* and a *Resume* button still work) |
+| `SWA_BLOCK_PAUSE_HOURS` | `36` | If Southwest shows a block or challenge page, or refuses a request with code 403050700 (its bot detection), the run stops immediately and that user's scheduled runs pause this long (they're emailed; *Search now* and a *Resume* button still work). After a 403050700 the search browser's profile (cache, cookies, history) is also wiped before the next run |
+| `SWA_SEARCH_SIGNED_IN` | `false` | Search fares signed in to Southwest (the uploaded session / automatic sign-in). Off: searches run signed out, as a fresh visitor; fare and points prices don't need a sign-in. The saved session is kept for when you turn it back on |
 | `SWA_FORM_SHARE` | `0.5` | Share of flight-search page loads started from the *Book a Flight* page's form (reached via FLIGHT → Book a Flight; `SWA_BOOK_URL`) (typing airports, date, passengers, ticking *Show fares in points*) like a person, instead of the search address like a bookmark. Falls back to the address for the session if the form doesn't work. `0` turns it off |
 | `SWA_CALENDAR` | `true` | Read the low-fare calendar first; search only days whose low can beat the target. Falls back to every date if the calendar can't be read; raw calendar data is saved under `debug/calendar/` |
 | `SWA_CALENDAR_DETAIL_DATES` | `6` | Most days (round trip: date pairs) given a full search after the calendar |

@@ -1412,6 +1412,8 @@ class Worker:
         if not user or not db.user_can_run(user):
             return {"skipped": "user inactive"}
         creds = decrypt_json(user["swa_creds"]) if (settings.auto_login and user["auto_login"]) else None
+        if not settings.search_signed_in and not signin_only:
+            creds = None   # searches run signed out (SWA_SEARCH_SIGNED_IN=false)
         watches = [] if signin_only else db.query(
             "SELECT * FROM watches WHERE user_id=? AND active=1 AND kind IN ('fare','rebook') ORDER BY id",
             (user_id,))
@@ -1421,6 +1423,19 @@ class Worker:
             return {"skipped": "no active watches" if not signin_only else "automatic sign-in not set up"}
 
         state = decrypt_json(user["swa_state"])
+        if not settings.search_signed_in and not signin_only:
+            if state is not None and not db.get_state(f"search-signed-out:{user_id}"):
+                db.set_state(f"wipe-profile:{user_id}", "signed out")   # drop the sign-in the profile holds
+            db.set_state(f"search-signed-out:{user_id}", "1")
+            state = None
+        else:
+            db.set_state(f"search-signed-out:{user_id}", "")
+        why = db.get_state(f"wipe-profile:{user_id}")
+        if why:   # a fresh browser: "clear history and cache", as people do after Southwest's 403050700
+            swa.wipe_profile(user_id)
+            db.set_state(f"wipe-profile:{user_id}", "")
+            applog.info(f"Search browser reset (cache, cookies and history cleared): {why}", user_id=user_id,
+                        source="run")
         cap = user["max_searches_per_day"]
         hits, attempts, failures = [], 0, 0
         priceless = 0   # searches whose flights had no price at all (data-format warning sign)
@@ -1834,6 +1849,8 @@ class Worker:
     def _pause_after_block(user, e):
         """Stop pushing: pause this user's scheduled runs and tell them, once per block."""
         db.bump_block(user["id"], e)
+        if "403050700" in str(e.reason):   # bot detection: the next run also starts from a clean browser
+            db.set_state(f"wipe-profile:{user['id']}", "after Southwest's 403050700 refusal")
         until = (dt.datetime.now() + dt.timedelta(hours=settings.block_pause_hours)).isoformat(timespec="minutes")
         with db.tx() as con:
             con.execute("UPDATE users SET blocked_until=?, blocked_reason=? WHERE id=?",

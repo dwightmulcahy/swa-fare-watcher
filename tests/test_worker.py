@@ -61,7 +61,9 @@ def test_revoked_and_expired_users_are_skipped(worker):
     assert FakeSearcher.calls == []
 
 
-def test_session_is_refreshed_and_failures_reported(worker, sent):
+def test_session_is_refreshed_and_failures_reported(worker, sent, monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "search_signed_in", True)
     uid = make_user()
     make_watch(uid)
     with db.tx() as con:
@@ -580,3 +582,35 @@ def test_run_marks_deal_dates_hot(worker, monkeypatch):
     make_watch(uid)
     assert worker.run_user(uid)["hits"]
     assert db.query("SELECT * FROM searched WHERE hot_until IS NOT NULL")
+
+
+
+def test_searches_run_signed_out_and_the_browser_is_reset_after_a_refusal(worker, sent, monkeypatch, tmp_path):
+    from app import swa
+    from app.config import settings
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    uid = make_user(swa_creds=encrypt_json({"username": "u", "password": "p"}), auto_login=1)
+    make_watch(uid)
+    with db.tx() as con:
+        con.execute("UPDATE users SET swa_state=? WHERE id=?", (encrypt_json({"cookies": [{"name": "s"}]}), uid))
+    seen = []
+    real = worker.searcher_factory
+    worker.searcher_factory = lambda st, **k: seen.append(st) or real(st, **k)
+    prof = swa.profile_dir(uid)
+    prof.mkdir(parents=True)
+    (prof / "Cookies").write_text("signed in")
+    worker.run_user(uid)
+    assert seen[-1] is None and not prof.exists()                     # signed out; old sign-in cleared once
+    assert db.one("SELECT swa_state FROM users WHERE id=?", (uid,))["swa_state"]   # the saved session is kept
+    prof.mkdir(parents=True)
+    (prof / "Cache").write_text("x")
+    worker.run_user(uid)
+    assert prof.exists()                                              # not wiped every run
+    worker._pause_after_block(db.one("SELECT * FROM users WHERE id=?", (uid,)),
+                              swa.Blocked("calendar", "Southwest refused the request (code 403050700: its bot "
+                                                      "detection)"))
+    with db.tx() as con:
+        con.execute("UPDATE users SET blocked_until=NULL WHERE id=?", (uid,))
+    worker.run_user(uid)
+    assert not prof.exists()                                          # fresh browser after the refusal
+    assert db.one("SELECT 1 FROM logs WHERE message LIKE '%Search browser reset%403050700%'")

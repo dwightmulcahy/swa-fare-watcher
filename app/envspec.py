@@ -70,6 +70,8 @@ GROUPS = [
                 "a bookmarked address", "float"),
         Setting("SWA_BLOCK_PAUSE_HOURS", "36", "After a block or challenge page, pause that user's scheduled "
                 "runs this long", "int"),
+        Setting("SWA_SEARCH_SIGNED_IN", "false", "Search fares signed in to Southwest with the saved session / "
+                "automatic sign-in (off: search signed out, as a fresh visitor)", "bool"),
         Setting("MAX_DATES_PER_WATCH", "31", "Hard cap on dates per watch", "int"),
         Setting("SWA_HOME_URL", "https://www.southwest.com/", "Southwest home page", "url", advanced=True),
         Setting("SWA_BOOK_URL", "https://www.southwest.com/air/booking/", "Book a Flight page", "url",
