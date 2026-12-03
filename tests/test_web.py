@@ -355,3 +355,18 @@ def test_saving_an_edit_asks_to_run_now_once(client):
     assert "Run it now?" in page and f'action="/watches/{wid}/run"' in page.split("data-autoshow")[1]
     r = client.post(f"/watches/{wid}", data=watch_form(t, active=""), follow_redirects=False)
     assert "ask_run" not in r.headers["location"]                                 # paused: nothing to run
+
+
+def test_version_label_opens_whats_new_when_notes_exist(client, monkeypatch):
+    from app import web
+
+    page = client.get("/login").text  # signed out: the label keeps opening About
+    assert '<button type="button" class="build-version" id="buildVersion" hidden>' in page
+    admin_client(client)
+    page = client.get("/").text  # no bundled notes (dev build): same
+    assert 'id="buildVersion" hidden' in page and 'id="aboutLink"' not in page
+    monkeypatch.setitem(web.templates.env.globals, "whats_new", lambda: True)
+    page = client.get("/").text
+    assert 'id="buildVersion" data-whats-new hidden' in page
+    assert '<button class="link" type="button" id="aboutLink" hidden>About</button>' in page
+    assert 'src="/static/whats-new.js"' in page

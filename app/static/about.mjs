@@ -71,12 +71,24 @@ export async function openAbout(info, appName = document.title) {
   return dlg;
 }
 
-export function initVersionLabel(button = document.getElementById('buildVersion'), appName = undefined) {
+// With data-whats-new the label opens "What's new" (whats-new.js) and `about` (the About link)
+// opens the build details; without it the label opens them itself.
+export function initVersionLabel(button = document.getElementById('buildVersion'), appName = undefined, about = null) {
   const info = readBuildInfo();
   if (!button || !info) return;
   button.textContent = buildLabel(info);
+  button.hidden = false;
+  if (button.hasAttribute('data-whats-new')) {
+    button.title = "What's new";
+    button.setAttribute('aria-label', `Version ${buildLabel(info)}: what's new`);
+    if (about) {
+      about.hidden = false;
+      about.title = 'About this build';
+      about.addEventListener('click', () => openAbout(info, appName));
+    }
+    return;
+  }
   button.title = 'About this build';
   button.setAttribute('aria-label', `Version ${buildLabel(info)}: show build details`);
-  button.hidden = false;
   button.addEventListener('click', () => openAbout(info, appName));
 }

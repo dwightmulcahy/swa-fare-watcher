@@ -147,7 +147,7 @@ On start, `serve` and `login-test` look up this machine's public IP time zone (i
 
 ## Version and About
 
-The header shows the build next to the app name: `v1.2.3` for releases, `dev <commit>` for local builds. Clicking it opens the About dialog (version, commit, build time, server start time, release notes, "Report a problem", Copy details), the same as the other repos from the template. The release workflow passes `APP_VERSION`, `GIT_SHA` and `REPOSITORY` to the Docker build; local `docker compose` builds read the commit from `.git`.
+The header shows the build next to the app name: `v1.2.3` for releases, `dev <commit>` for local builds. Clicking it opens the **What's new** dialog (release notes bundled at release time, the same dialog as password-lab); the **About** link in the nav opens the About dialog (version, commit, build time, server start time, release notes, "Report a problem", Copy details). Builds without release notes (and the sign-in page) keep the label opening About. The release workflow passes `APP_VERSION`, `GIT_SHA` and `REPOSITORY` to the Docker build; local `docker compose` builds read the commit from `.git`.
 
 ## Test automated sign-in on your machine
 
