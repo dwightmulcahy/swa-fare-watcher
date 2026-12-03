@@ -11,6 +11,13 @@ from tests.test_worker import make_user, make_watch
 CREDS = {"username": "dwight123", "password": "S3cret!pass"}
 
 
+@pytest.fixture(autouse=True)
+def signed_in_searches(monkeypatch):
+    """These tests are about searching signed in (SWA_SEARCH_SIGNED_IN=true)."""
+    from app.config import settings
+    monkeypatch.setattr(settings, "search_signed_in", True)
+
+
 def with_creds(**kw):
     uid = make_user(swa_creds=encrypt_json(CREDS), auto_login=1, **kw)
     return uid
