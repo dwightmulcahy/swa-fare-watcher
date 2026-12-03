@@ -205,15 +205,17 @@ def test_refused_calendar_is_named():
     assert swa._refused([("u", {"code": 200, "x": 1})]) == []
 
 
-def test_refused_calendar_from_the_form_doesnt_blame_the_form(monkeypatch, tmp_path):
-    """Dec 2: the form opened the calendar fine and Southwest refused it; that's not a broken form, and
-    the address shouldn't be tried next (same answer, more bot-like)."""
+def test_refused_calendar_from_the_form_is_a_block_not_a_broken_form(monkeypatch, tmp_path):
+    """Dec 2: the form opened the calendar fine and Southwest refused it (bot detection): stop as a block,
+    without marking the form broken or trying the address."""
+    import pytest
+
     from app import db
     from app.config import settings
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     db.init()
     b = swa.BrowserSearcher.__new__(swa.BrowserSearcher)
-    b.humanize, b._form_works, b._cal_refused, b._warmed, b._cal_shown = False, None, False, True, None
+    b.humanize, b._form_works, b._warmed, b._cal_shown = False, None, True, None
     b.profile_key = "t"
     refused = [("u/select-dates", {"code": 403050700})]
 
@@ -226,7 +228,16 @@ def test_refused_calendar_from_the_form_doesnt_blame_the_form(monkeypatch, tmp_p
                      "_collect_calendar": collect,
                      "_address_calendar": lambda *a: (_ for _ in ()).throw(AssertionError("address tried"))}.items():
         monkeypatch.setattr(b, name, fn, raising=False)
-    assert b.calendar("LIR", "MCO", "2027-04-07", 2, "POINTS") is None
-    assert b._form_works is None and b._cal_refused
-    assert db.get_state("calendar-refused:LIR-MCO")
-    assert not db.one("SELECT 1 FROM logs WHERE message LIKE '%form didn''t work%'")
+    with pytest.raises(swa.Blocked):
+        b.calendar("LIR", "MCO", "2027-04-07", 2, "POINTS")
+    assert b._form_works is None
+
+
+def test_refused_search_is_a_block():
+    import pytest
+    b = swa.BrowserSearcher.__new__(swa.BrowserSearcher)
+    b.capture = lambda *a: None
+    b.raise_if_refused("flight search", [("u", {"success": True, "data": {}})])        # fine: nothing happens
+    with pytest.raises(swa.Blocked) as e:
+        b.raise_if_refused("flight search", [("u/shopping", {"code": 403050700})])
+    assert e.value.where == "flight search"
