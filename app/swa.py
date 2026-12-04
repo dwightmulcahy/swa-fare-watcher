@@ -1449,9 +1449,9 @@ class BrowserSearcher:
         else:
             el.click()
 
-    def _type(self, el, text):
+    def _type(self, el, text, typos=True):
         if self.humanize:
-            self.human.type(el, text, clear=True)
+            self.human.type(el, text, clear=True, typos=typos)
         else:
             el.fill(text)
 
@@ -1601,10 +1601,17 @@ class BrowserSearcher:
         d = dt.date.fromisoformat(date)
         when = page.locator(FORM["date"]).first
         if (when.input_value(timeout=5000) or "") != f"{d:%m/%d}":
-            self._type(when, f"{d:%m/%d}")
-            when.press("Escape")             # close the date picker it opens
-            if (when.input_value(timeout=5000) or "") != f"{d:%m/%d}":
-                raise RuntimeError("the date didn't stick")
+            # A masked field ("__/__", the slash is its own): a typo fixed with Backspace can eat the
+            # slash and shift the digits ("01/2_" for 12/12), so no typos here; if it still comes out
+            # wrong, clear it and type just the digits, as a person retyping it would.
+            for text in (f"{d:%m/%d}", f"{d:%m%d}"):
+                self._type(when, text, typos=False)
+                when.press("Escape")             # close the date picker it opens
+                if (when.input_value(timeout=5000) or "") == f"{d:%m/%d}":
+                    break
+                self._beat(0.4, 1.0)
+            else:
+                raise RuntimeError(f"the date didn't stick (shows {when.input_value(timeout=5000)!r})")
         pax = page.locator(FORM["pax"]).first
         have = int(num(pax.input_value(timeout=5000)) or 1)
         if have != adults:

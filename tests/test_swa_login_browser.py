@@ -789,6 +789,25 @@ def test_form_remembering_our_departure_in_arrive_is_filled_arrive_first(site, m
 
 
 
+def test_masked_date_is_typed_without_typos(site, monkeypatch, tmp_path):
+    """Dec 3: "the date didn't stick" with 01/2_ for 12/12 in the "__/__" date mask: a typo fixed with
+    Backspace ate the mask's slash. The date is typed without typos (digits only if needed)."""
+    from app import swa
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "book_url", site.replace("index.html", "book.html"))
+    monkeypatch.setattr(settings, "debug_dir", tmp_path / "debug")
+    with swa.BrowserSearcher(profile_key="t-date-mask", human=True) as b:
+        b.human.sleep, b.human.typo_rate = (lambda s: None), 1.0       # a typo on every key, no waiting
+        b.human.pause = lambda *a, **k: None
+        monkeypatch.setattr(b, "_beat", lambda *a, **k: None)
+        b.page.goto(settings.book_url)
+        el = b.page.locator("#departureDate")
+        b.human.type(el, "12/12", clear=True)
+        broken = el.input_value()
+        b._type(el, "12/12", typos=False)
+        assert el.input_value() == "12/12" and broken != "12/12"         # typos break the mask; none don't
+
 def test_form_picks_the_route_from_recent_searches(site, monkeypatch, tmp_path):
     """Searching the same route again, a person picks it from "Recent searches" instead of typing it."""
     from app import swa
