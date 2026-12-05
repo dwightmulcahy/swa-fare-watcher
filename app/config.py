@@ -29,7 +29,7 @@ class Settings:
         # Scheduled runs search far-off dates less often (near dates daily, months out every few days)
         self.rotate = _bool("SWA_ROTATE_DATES", True)
         # Page loads per account per day, a random number in this range (0,0 = no budget)
-        lo, hi = (int(x) for x in _env("SWA_DAILY_PAGE_BUDGET", "20,35").split(","))
+        lo, hi = (int(x) for x in _env("SWA_DAILY_PAGE_BUDGET", "12,24").split(","))
         self.page_budget = (lo, max(hi, lo)) if hi > 0 else (0, 0)
         # Each user checks at 2-3 habitual times of day (morning / lunch / evening, later on
         # weekends); each scheduled run is one visit and the rest continues at the next time
@@ -71,18 +71,18 @@ class Settings:
         self.calendar = _bool("SWA_CALENDAR", True)
         self.calendar_url = _env("SWA_CALENDAR_URL", "https://www.southwest.com/air/low-fare-calendar/select-dates")
         self.calendar_detail_dates = int(_env("SWA_CALENDAR_DETAIL_DATES", "6"))
-        lo, hi = (float(x) for x in _env("SWA_SEARCH_DELAY", "8,20").split(","))
+        lo, hi = (float(x) for x in _env("SWA_SEARCH_DELAY", "15,40").split(","))
         self.search_delay = (lo, hi)
         # A run is split into visits of this many page loads (random in range; 0,0 = one visit)...
-        lo, hi = (int(x) for x in _env("SWA_VISIT_SEARCHES", "6,14").split(","))
+        lo, hi = (int(x) for x in _env("SWA_VISIT_SEARCHES", "4,9").split(","))
         self.visit_searches = (max(1, lo), max(hi, lo)) if hi > 0 else (0, 0)
         # ...with a break of this many minutes between visits (browser closed)
-        lo, hi = (float(x) for x in _env("SWA_VISIT_BREAK", "20,90").split(","))
+        lo, hi = (float(x) for x in _env("SWA_VISIT_BREAK", "45,150").split(","))
         self.visit_break = (lo, max(hi, lo))
         self.max_dates_per_watch = int(_env("MAX_DATES_PER_WATCH", "31"))
         # Defaults applied to new users (admin can change per user; blank = unlimited)
         self.default_max_watches = int(_env("DEFAULT_MAX_WATCHES", "5"))
-        self.default_max_searches = int(_env("DEFAULT_MAX_SEARCHES_PER_DAY", "40"))
+        self.default_max_searches = int(_env("DEFAULT_MAX_SEARCHES_PER_DAY", "24"))
         # Nightly copy of the database into <data>/backups, keeping this many days (0 = off)
         self.backup_keep = max(0, int(_env("SWA_BACKUP_KEEP", "7")))
         # ... and copied to this folder (a second disk, a cloud-synced share; blank = off), keeping this many
