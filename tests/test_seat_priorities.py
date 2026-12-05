@@ -324,14 +324,14 @@ def test_edge_names_the_tie_breaker_that_decided():
                 "features": {"window", *feats}, "available": True, "selected": False}
     prefs = seats.normalize({"priorities": {"extra_window": 1, "std_window": 2},
                              "tiebreak": ["legroom", "neighbor", "forward"], "tiebreak_v3": True})
-    assert seats.edge(s("4F"), s("15A"), prefs) == "further forward in the cabin"
-    assert seats.edge(s("14F", [seats.EMPTY_NEIGHBOR]), s("4A"), prefs) == "the seat next to it is free"
+    assert seats.edge(s("4F"), s("15A"), prefs) == "a spot further forward in the cabin"
+    assert seats.edge(s("14F", [seats.EMPTY_NEIGHBOR]), s("4A"), prefs) == "an empty seat next to it"
     assert seats.edge(s("14F", [seats.EMPTY_NEIGHBOR, seats.EMPTY_SIDE]), s("4A", [seats.EMPTY_NEIGHBOR]), prefs) \
-        == "the rest of its side of the row is free"
+        == "its empty side of the row"
     assert seats.edge(s("4A"), s("4F"), prefs) == "a lower seat number"
     assert seats.edge(s("15A"), s("4F"), prefs) is None                         # it's the other way round
     assert seats.edge(s("4F"), s("4A", typ="standard"), prefs) is None          # different priority: shown already
     from app.worker import seat_results
     r = {"passenger": "Lisa F.", "current": {"seat": "4F", "label": "Priority 1"}, "picked": None,
-         "options": [{"seat": "5A", "label": "Priority 1"}], "edge": "further forward in the cabin"}
-    assert seat_results([r], []).endswith("(same priority; this one has further forward in the cabin)")
+         "options": [{"seat": "5A", "label": "Priority 1"}], "edge": "a spot further forward in the cabin"}
+    assert seat_results([r], []).endswith("(same priority; 4F wins on a spot further forward in the cabin)")

@@ -294,8 +294,8 @@ def seat_results(report, changes):
             what = f"kept {lbl(after)}" if after else "no seat yet"
         free = [o for o in r.get("options") or [] if not after or o["seat"] != after["seat"]]
         what += f"; best other free seat {lbl(free[0])}" if free else "; no other free seat that fits"
-        if free and r.get("edge"):
-            what += f" (same priority; this one has {r['edge']})"
+        if free and r.get("edge") and after:   # the edge is what the chosen seat has over that one
+            what += f" (same priority; {after['seat']} wins on {r['edge']})"
         out.append(who + what)
     return " | ".join(out)
 
