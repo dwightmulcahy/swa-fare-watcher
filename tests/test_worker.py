@@ -606,11 +606,17 @@ def test_searches_run_signed_out_and_the_browser_is_reset_after_a_refusal(worker
     (prof / "Cache").write_text("x")
     worker.run_user(uid)
     assert prof.exists()                                              # not wiped every run
-    worker._pause_after_block(db.one("SELECT * FROM users WHERE id=?", (uid,)),
-                              swa.Blocked("calendar", "Southwest refused the request (code 403050700: its bot "
-                                                      "detection)"))
-    with db.tx() as con:
-        con.execute("UPDATE users SET blocked_until=NULL WHERE id=?", (uid,))
+    def refused():
+        worker._pause_after_block(db.one("SELECT * FROM users WHERE id=?", (uid,)),
+                                  swa.Blocked("calendar", "Southwest refused the request (code 403050700: its "
+                                                          "bot detection)"))
+        with db.tx() as con:
+            con.execute("UPDATE users SET blocked_until=NULL WHERE id=?", (uid,))
+    refused()
     worker.run_user(uid)
-    assert not prof.exists()                                          # fresh browser after the refusal
+    assert prof.exists()                                              # one refusal keeps the cookies
+    refused()
+    refused()                                                         # (the finished run ended the first streak)
+    worker.run_user(uid)
+    assert not prof.exists()                                          # fresh browser after two in a row
     assert db.one("SELECT 1 FROM logs WHERE message LIKE '%Search browser reset%403050700%'")

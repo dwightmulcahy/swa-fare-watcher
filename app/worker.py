@@ -356,6 +356,9 @@ def calendar_unchanged(con, watch_id, leg, date, low, before, recent_days=3):
     return bool(seen) and (dt.datetime.now() - dt.datetime.fromisoformat(seen["ts"])).days < recent_days
 
 
+REFUSALS_BEFORE_WIPE = 2   # 403050700s in a row before the search browser is wiped
+
+
 class VisitOver(Exception):
     """A one-visit run used its visit; the run winds down and keeps what it found."""
 
@@ -1685,6 +1688,7 @@ class Worker:
                                     (db.now(), reason, w["id"]))
             raise
         new_state = searcher.state  # refreshed cookies, read after the browser context closes
+        db.set_state(f"refusals:{user_id}", "")   # a finished run ends a streak of refusals
 
         all_failed = attempts > 0 and failures == attempts
         signed_in = signin is not None and signin.ok
@@ -1849,8 +1853,15 @@ class Worker:
     def _pause_after_block(user, e):
         """Stop pushing: pause this user's scheduled runs and tell them, once per block."""
         db.bump_block(user["id"], e)
-        if "403050700" in str(e.reason):   # bot detection: the next run also starts from a clean browser
-            db.set_state(f"wipe-profile:{user['id']}", "after Southwest's 403050700 refusal")
+        if "403050700" in str(e.reason):
+            # Its cookies are how Southwest knows a returning browser, so keep them after one refusal;
+            # only two in a row (no finished run between) start the next run from a clean browser.
+            key = f"refusals:{user['id']}"
+            n = int(db.get_state(key) or 0) + 1
+            if n >= REFUSALS_BEFORE_WIPE:
+                db.set_state(f"wipe-profile:{user['id']}", f"after {n} 403050700 refusals in a row")
+                n = 0
+            db.set_state(key, str(n))
         until = (dt.datetime.now() + dt.timedelta(hours=settings.block_pause_hours)).isoformat(timespec="minutes")
         with db.tx() as con:
             con.execute("UPDATE users SET blocked_until=?, blocked_reason=? WHERE id=?",
