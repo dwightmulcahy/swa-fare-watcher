@@ -58,13 +58,13 @@ GROUPS = [
                 "calendar, per direction", "int"),
         Setting("SWA_ROTATE_DATES", "true", "Scheduled runs search far-off dates less often and skip dates "
                 "whose calendar price hasn't changed", "bool"),
-        Setting("SWA_DAILY_PAGE_BUDGET", "20,35", "Page loads per account per day, a random number in this "
+        Setting("SWA_DAILY_PAGE_BUDGET", "12,24", "Page loads per account per day, a random number in this "
                 "range (0,0 = no budget)", "range"),
-        Setting("SWA_SEARCH_DELAY", "8,20", "Seconds between searches: log-normal around the middle, with an "
+        Setting("SWA_SEARCH_DELAY", "15,40", "Seconds between searches: log-normal around the middle, with an "
                 "occasional 45-180 s break", "range"),
-        Setting("SWA_VISIT_SEARCHES", "6,14", "Page loads per visit; the browser closes between visits "
+        Setting("SWA_VISIT_SEARCHES", "4,9", "Page loads per visit; the browser closes between visits "
                 "(0,0 = one visit per run)", "range"),
-        Setting("SWA_VISIT_BREAK", "20,90", "Minutes between visits when a run has several (habitual times "
+        Setting("SWA_VISIT_BREAK", "45,150", "Minutes between visits when a run has several (habitual times "
                 "off)", "range"),
         Setting("SWA_FORM_SHARE", "0.5", "Share of searches started from the Book a Flight form instead of "
                 "a bookmarked address", "float"),
@@ -99,7 +99,7 @@ GROUPS = [
     ]),
     ("Defaults for new users (an admin can change them per user)", [
         Setting("DEFAULT_MAX_WATCHES", "5", "Active watches per user", "int"),
-        Setting("DEFAULT_MAX_SEARCHES_PER_DAY", "40", "Searches per user per day", "int"),
+        Setting("DEFAULT_MAX_SEARCHES_PER_DAY", "24", "Searches per user per day", "int"),
     ]),
     ("Alerts and upkeep", [
         Setting("SWA_DIGEST_AT", "18:00", "When daily and weekly digest emails go out", "time"),
