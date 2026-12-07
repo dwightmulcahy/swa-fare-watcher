@@ -279,6 +279,31 @@ def test_stale_runs_email_admins_once(worker, sent, monkeypatch):
     assert db.get_state("stale_alerted") == ""
 
 
+
+def test_pause_ending_today_still_plans_the_rest_of_the_day(worker):
+    uid = make_user()
+    make_watch(uid)
+    with db.tx() as con:
+        con.execute("UPDATE users SET blocked_until='2027-01-02T00:38' WHERE id=?", (uid,))
+    day = dt.date(2027, 1, 2)
+    assert uid not in worker.eligible_users(at="2027-01-02T00:05:00")          # paused at plan time
+    assert uid in worker.plannable_users(day)                                 # ... but not all day
+    plan = [(dt.datetime(2027, 1, 2, 0, 20), uid), (dt.datetime(2027, 1, 2, 7, 40), uid)]
+    assert worker.drop_paused(plan) == plan[1:]                               # only slots after the pause
+    assert uid not in worker.plannable_users(dt.date(2027, 1, 1))
+
+
+def test_stale_alert_counts_from_the_end_of_a_pause(worker, sent, monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "scheduler", True)
+    uid = make_user(username="adm", email="adm@example.com", is_admin=1)
+    make_watch(uid)
+    worker.started_at = dt.datetime(2027, 1, 1, 8, 0)
+    with db.tx() as con:
+        con.execute("UPDATE users SET blocked_until='2027-01-02T08:00' WHERE id=?", (uid,))
+    assert worker.check_stale(now=dt.datetime(2027, 1, 2, 11, 0)) is False    # 3 h since the pause ended
+    assert worker.check_stale(now=dt.datetime(2027, 1, 3, 11, 0)) is True     # 27 h
+
 def test_worker_alive_reflects_threads(worker):
     import threading
     t = threading.Thread(target=lambda: None)
