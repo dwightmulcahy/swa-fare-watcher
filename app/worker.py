@@ -664,11 +664,23 @@ class Worker:
             return "running"
         return "queued" if user_id in self.pending else None
 
-    def eligible_users(self):
+    def eligible_users(self, at=None):
+        """Users with fare watches to run, leaving out those paused after a block at `at` (default now)."""
         rows = db.query("SELECT DISTINCT u.* FROM users u JOIN watches w ON w.user_id=u.id "
                         "WHERE w.active=1 AND u.active=1 AND w.kind IN ('fare','rebook')")
-        now = db.now()
-        return [u["id"] for u in rows if db.user_can_run(u) and not (u["blocked_until"] and u["blocked_until"] > now)]
+        at = at or db.now()
+        return [u["id"] for u in rows if db.user_can_run(u) and not (u["blocked_until"] and u["blocked_until"] > at)]
+
+    def plannable_users(self, day):
+        """Users to plan `day` for: also those whose block pause ends during it."""
+        return self.eligible_users(at=dt.datetime.combine(day, dt.time(23, 59, 59)).isoformat())
+
+    @staticmethod
+    def drop_paused(plan):
+        """Leave out the (time, user) slots that fall inside that user's block pause."""
+        until = {r["id"]: r["blocked_until"] for r in db.query("SELECT id, blocked_until FROM users "
+                                                                "WHERE blocked_until IS NOT NULL")}
+        return [(t, uid) for t, uid in plan if not (until.get(uid) and until[uid] > t.isoformat(timespec="seconds"))]
 
     def enqueue_all(self):
         """Queue everyone now (admin 'Run all now'), in a shuffled order."""
@@ -1321,9 +1333,11 @@ class Worker:
             return None
         now = now or dt.datetime.now()
         last = db.one("SELECT MAX(finished) f FROM runs")["f"]
-        since = max(filter(None, [dt.datetime.fromisoformat(last) if last else None, self.started_at]))
+        paused = db.one("SELECT MAX(blocked_until) b FROM users WHERE blocked_until<=?", (now.isoformat(),))["b"]
+        since = max(filter(None, [dt.datetime.fromisoformat(last) if last else None, self.started_at,
+                                  dt.datetime.fromisoformat(paused) if paused else None]))   # a pause isn't silence
         flagged = db.get_state("stale_alerted")
-        if now - since < dt.timedelta(hours=settings.stale_hours) or not self.eligible_users():
+        if now - since < dt.timedelta(hours=settings.stale_hours) or not self.eligible_users(at=now.isoformat()):
             if flagged:
                 db.set_state("stale_alerted", "")
             return False
@@ -1359,10 +1373,10 @@ class Worker:
             self.next_window = (lo, hi)
             applog.info(f"Next daily run window {lo:%a %Y-%m-%d %H:%M}-{hi:%H:%M}", source="scheduler")
             self._sleep_until(lo)
-            users = self.eligible_users()
+            users = self.plannable_users(day)
             skipped = [u for u in users if skip_today(u, day, settings.skip_day_chance)]
-            plan = plan_users([u for u in users if u not in skipped], day, dt.datetime.now(), settings.daily_at,
-                              spread, settings.daily_jitter_min)
+            plan = self.drop_paused(plan_users([u for u in users if u not in skipped], day, dt.datetime.now(),
+                                               settings.daily_at, spread, settings.daily_jitter_min))
             self.planned = {uid: t for t, uid in plan}
             applog.info(f"Today's plan, {len(plan)} user(s): "
                         + (", ".join(f"user {uid} at {t:%H:%M:%S}" for t, uid in plan) or "nobody to run")
@@ -1370,7 +1384,8 @@ class Worker:
                         source="scheduler")
             for t, uid in plan:
                 self._sleep_until(t)
-                self.enqueue(uid)
+                if uid in self.eligible_users():   # not blocked since the plan was made
+                    self.enqueue(uid)
                 self.planned.pop(uid, None)
             last_day = day
 
@@ -1383,9 +1398,9 @@ class Worker:
             if day > now.date():
                 self.next_window = (dt.datetime.combine(day, dt.time(0, 5)), None)
                 self._sleep_until(dt.datetime.combine(day, dt.time(0, 5)))
-            users = self.eligible_users()
+            users = self.plannable_users(day)
             skipped = [u for u in users if skip_today(u, day, settings.skip_day_chance)]
-            plan = plan_slots([u for u in users if u not in skipped], day, dt.datetime.now())
+            plan = self.drop_paused(plan_slots([u for u in users if u not in skipped], day, dt.datetime.now()))
             self.planned = {}
             for t, uid in plan:
                 self.planned.setdefault(uid, t)
@@ -1395,7 +1410,8 @@ class Worker:
                         source="scheduler")
             for i, (t, uid) in enumerate(plan):
                 self._sleep_until(t)
-                self.enqueue(uid, one_visit=True)
+                if uid in self.eligible_users():   # not blocked since the plan was made
+                    self.enqueue(uid, one_visit=True)
                 later = [x for x, u in plan[i + 1:] if u == uid]
                 if later:
                     self.planned[uid] = later[0]
