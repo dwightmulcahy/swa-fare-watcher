@@ -1,0 +1,9 @@
+name: tmp arm probe
+on: { push: { branches: [ci/native-arm64-release] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - run: uname -m && docker buildx version
