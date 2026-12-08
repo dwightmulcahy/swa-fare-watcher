@@ -54,3 +54,14 @@ def test_workflows_do_not_set_info_zip_option_env_vars():
     pattern = re.compile(r"^\s*(ZIP|ZIPOPT|UNZIP|UNZIPOPT)\s*:", re.M)
     for wf in (ROOT / ".github").rglob("*.yml"):
         assert not pattern.search(wf.read_text(encoding="utf-8")), f"{wf}: rename the env var"
+
+
+def test_release_builds_each_arch_natively():
+    # QEMU-emulated arm64 builds crash in Playwright's bundled Node (v0.31.2 release).
+    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "setup-qemu-action" not in workflow
+    assert "runner: ubuntu-24.04-arm" in workflow
+    assert "push-by-digest=true" in workflow
+    assert "docker buildx imagetools create" in workflow
