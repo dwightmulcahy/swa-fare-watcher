@@ -43,6 +43,12 @@ CONTINUE = 'button:has-text("Continue to payment")'
 # role and accessible name (from the content) instead.
 NOTE_OK = ':is(button, a, [role=button], input[type=button], span, div):text-is("Ok"):visible'
 CONFIRM = "#confirmSeatChange"
+# The review page's "Modify" (back to the seat map). The seat link can land here when Southwest kept an
+# unfinished seat change from an earlier visit.
+MODIFY = 'a[aria-label="Modify seat selection"], a[href*="select-seats"]:has-text("Modify")'
+# A checked-in booking: "You must check in again. After confirming your changes on this page please
+# check in and retrieve your boarding passes." with an OK button.
+CHECKIN_AGAIN = re.compile(r"must check in again|please check in and retrieve", re.I)
 CONFIRM_WAIT = (45_000, 15_000)   # ms: for the next page, then for the button to go
 # required field on the review page (since 2026-11): <label>Email receipt to</label>, but the input's
 # own aria-label "Email for receipt" is its accessible name
@@ -68,6 +74,7 @@ class SeatPicker:
         self.plane = None    # e.g. "Boeing 737 MAX 8", read from the seat map
         self.maps = {}       # flight tab label -> {"flight", "plane", "seats"} as last seen (no personal data)
         self.map_labels = {}  # flight index in the plan -> its label in self.maps
+        self.recheckin = False   # Southwest said the change undoes check-in ("You must check in again")
 
     def log(self, msg, level="info", **kw):
         getattr(applog, level)(msg, source="seats", user_id=self.uid, **kw)
@@ -95,8 +102,13 @@ class SeatPicker:
 
     def open_seat_map(self):
         link = self.page.locator(f"{SEATS_LINK}:visible").first
+        before = self.page.url
         self.b._click(link)
-        self.page.locator(SEAT_BUTTON).first.wait_for(state="attached", timeout=45_000)
+        if not self._wait_url(before, 20_000) and self.page.locator(f"{SEATS_LINK}:visible").count():
+            # still on the trip page (the click didn't take): try again, like a person would
+            self.log("The seat link didn't open the seat map; clicking it again")
+            self.b._click(self.page.locator(f"{SEATS_LINK}:visible").last)
+        self._wait_for_map()
         self.b.check_blocked("seat map")
         self.b._beat(1.0, 2.5)
         self.read_plane()
@@ -106,10 +118,36 @@ class SeatPicker:
 
     def reload_seat_map(self):
         self.page.reload(wait_until="domcontentloaded", timeout=60_000)
-        self.page.locator(SEAT_BUTTON).first.wait_for(state="attached", timeout=45_000)
+        self._wait_for_map()
         self.b.check_blocked("seat map")
         self.read_plane()
         self.b._beat(0.8, 2.0)
+
+    def _wait_for_map(self):
+        """Wait for the seat map. If Southwest shows the review page of an unfinished seat change
+        instead (left from an earlier visit), go back to the map with its Modify link, like a person."""
+        self.page.locator(f"{SEAT_BUTTON}, {CONFIRM}").first.wait_for(state="attached", timeout=45_000)
+        if self.page.locator(SEAT_BUTTON).count() or not self.page.locator(CONFIRM).count():
+            return
+        self._ok_checkin_notice()
+        self.log("Southwest opened the review page of an unfinished seat change; back to the seat map")
+        self.b._click(self.page.locator(f"{MODIFY}").first)
+        self.page.locator(SEAT_BUTTON).first.wait_for(state="attached", timeout=45_000)
+
+    def _ok_checkin_notice(self):
+        """Press OK on Southwest's "You must check in again" notice if it's up; True if it was."""
+        try:
+            if not CHECKIN_AGAIN.search(self.page.inner_text("body")):
+                return False
+            btn = self.page.get_by_role("button", name=re.compile(r"^\s*ok\s*$", re.I))
+            btn = btn.last if btn.count() else self.page.locator(NOTE_OK).last
+            if btn.count() and btn.is_visible():
+                self.b._click(btn)
+                self.b._beat(0.6, 1.2)
+            self.recheckin = True
+            return True
+        except Exception:
+            return False
 
     # ----- reading the map
     def seat_map(self):
@@ -310,6 +348,7 @@ class SeatPicker:
         due = re.search(r"Amount due.*?\$\s*([\d,]+\.\d{2})", body, re.S)
         if not due or money(due.group(1)) != 0:
             raise NotFree(f"the review page shows amount due {due.group(1) if due else 'unknown'}")
+        self._ok_checkin_notice()
         self._fill_receipt()
         if self.b.humanize:
             self.b.human.pause(1.0, 2.5)
@@ -318,6 +357,8 @@ class SeatPicker:
     def _confirm(self, confirm):
         before = self.page.url
         self.b._click(confirm)
+        if self._wait_url(before, 5_000) is False and self._ok_checkin_notice() and confirm.count():
+            self.b._click(confirm)       # the notice took the click: confirm again
         try:
             self.page.wait_for_url(lambda u: u != before, timeout=CONFIRM_WAIT[0])
         except Exception:
@@ -328,6 +369,13 @@ class SeatPicker:
                 msg = "; ".join(e.inner_text().strip() for e in errs.all()[:3] if e.is_visible())
                 raise RuntimeError("Southwest didn't accept Confirm seat change"
                                    + (f": the page says {msg!r}" if msg else " (the page didn't move on)")) from None
+
+    def _wait_url(self, before, ms):
+        try:
+            self.page.wait_for_url(lambda u: u != before, timeout=ms)
+            return True
+        except Exception:
+            return False
 
     def _fill_receipt(self):
         """The review page won't confirm with 'Email receipt to' empty: fill in the watcher's email."""

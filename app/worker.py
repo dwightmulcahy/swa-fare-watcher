@@ -1012,6 +1012,8 @@ class Worker:
                 until = max(opens.timestamp(), time.time()) + self.SEAT_WINDOW if opening else 0
                 try:
                     changes, note = picker.run(until, poll=self.SEAT_POLL, sleep=self.sleep)
+                    if changes and getattr(picker, "recheckin", False):
+                        note += ". Southwest says the seat change undoes check-in: check in again for new boarding passes"
                 finally:
                     report = getattr(picker, "report", []) or []
                     self.plane_changed(w, db.save_seat_maps(w["id"], list((getattr(picker, "maps", None) or {}).values())))

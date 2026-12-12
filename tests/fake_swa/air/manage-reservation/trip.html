@@ -10,6 +10,9 @@
   <div>Arrives</div><div>Houston</div><div>4:45</div><div>PM</div><div>Houston (Hobby), TX - HOU</div></section>
 <h2>Seat Assignments</h2><p id="seat"></p>
 <script>
+document.querySelector('a[href*="select-seats"]').addEventListener("click", (e) => {   // a click that doesn't take
+  if (localStorage.getItem("deadclick")) { localStorage.removeItem("deadclick"); e.preventDefault(); }
+});
 document.getElementById("conf").textContent = "Confirmation # " + (localStorage.getItem("lookup") || "").split("|")[0];
 document.getElementById("seat").textContent = "PAT LEE Seat " + (localStorage.getItem("seat") || "11F") + ", Window";
 </script>
