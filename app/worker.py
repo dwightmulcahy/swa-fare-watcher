@@ -999,6 +999,7 @@ class Worker:
                                         f"checking the {leg} flight's seat map for a better seat"),
                     user_id=uid, watch_id=w["id"], source="seats")
         changes, note, report, stop, fails = [], "", [], None, job.get("fails") or 0
+        recheckin = False
         self.seat_busy.add(uid)
         try:
             factory = picker_factory or (lambda: self.searcher_factory(
@@ -1012,8 +1013,9 @@ class Worker:
                 until = max(opens.timestamp(), time.time()) + self.SEAT_WINDOW if opening else 0
                 try:
                     changes, note = picker.run(until, poll=self.SEAT_POLL, sleep=self.sleep)
-                    if changes and getattr(picker, "recheckin", False):
-                        note += ". Southwest says the seat change undoes check-in: check in again for new boarding passes"
+                    if changes and getattr(picker, "recheckin", False):   # "You must check in again"
+                        recheckin = True
+                        note += ". The seat change undid check-in, so it checks in again now"
                 finally:
                     report = getattr(picker, "report", []) or []
                     self.plane_changed(w, db.save_seat_maps(w["id"], list((getattr(picker, "maps", None) or {}).values())))
@@ -1102,7 +1104,29 @@ class Worker:
             mailer.send(to, f"SWA {subject}: {w['name']} ({leg})",
                         mailer.render_seat_result(f"{w['name']}: {leg} flight", shown, text, status != "failed",
                                                   url, report), cc=cc)
+        if recheckin:
+            self.recheck_in(w, job["leg"], browser_factory=picker_factory)
         return status, changes, text
+
+    def recheck_in(self, w, leg, browser_factory=None):
+        """A seat change on a checked-in booking undoes check-in (Southwest: "You must check in
+        again"): check in again straight away, which emails the new boarding position."""
+        with db.tx() as con:
+            row = con.execute("SELECT id FROM checkin_jobs WHERE watch_id=? AND leg=?", (w["id"], leg)).fetchone()
+            if row:
+                jid = row["id"]
+                con.execute("UPDATE checkin_jobs SET status='running', tries=0, next_at=NULL, note=?, updated=? "
+                            "WHERE id=?", ("checking in again after the seat change", db.now(), jid))
+            else:
+                jid = con.execute("INSERT INTO checkin_jobs(watch_id, leg, opens_at, status, updated) "
+                                  "VALUES (?,?,?,'running',?)",
+                                  (w["id"], leg, dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                                   db.now())).lastrowid
+        applog.info(f"{w['name']}: the seat change undid check-in; checking in again", user_id=w["user_id"],
+                    watch_id=w["id"], source="checkin")
+        job = db.one("SELECT j.*, w.user_id FROM checkin_jobs j JOIN watches w ON w.id=j.watch_id WHERE j.id=?",
+                     (jid,))
+        return self.run_checkin_job(dict(job), browser_factory=browser_factory)
 
     @staticmethod
     def record_seat_history(wid, leg, report, changes, final, text, error):
