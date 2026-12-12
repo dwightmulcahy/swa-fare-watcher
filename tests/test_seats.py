@@ -189,6 +189,36 @@ def test_seat_job_runs_when_due_and_emails(client, worker, sent):
     assert "confirmationNumber=ABC123&amp;passengerFirstName=Pat&amp;passengerLastName=Lee" in sent[-1][2]
 
 
+def test_seat_change_that_undoes_check_in_checks_in_again(client, worker, sent, monkeypatch):
+    from app import checkin
+    from tests.conftest import future
+    wid, db = _seat_watch(client, future(10))
+    job = worker.due_seat_jobs(seats.opens_at(future(10), "13:15", "LIR"))[0]
+
+    class Browser:
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        human, page, humanize = None, None, False
+
+    class Picker:
+        def __init__(self, *a, **k): self.recheckin = False
+        report = []
+        def run(self, until, sleep=None, **kw):
+            self.recheckin = True                               # "You must check in again" was shown
+            return [("11F", "9A (Preferred, Window)")], "confirmed"
+
+    class CheckIn:
+        def __init__(self, browser, conf, first, last, user_id=None): pass
+        def run(self, until, sleep=None): return ["A23"], ["9A"]
+    monkeypatch.setattr(checkin, "CheckIn", CheckIn)
+    import app.seat_picker as sp
+    monkeypatch.setattr(sp, "SeatPicker", Picker)
+    status, changes, note = worker.run_seat_job(dict(job), picker_factory=Browser)
+    assert "checks in again" in note
+    cj = db.one("SELECT * FROM checkin_jobs WHERE watch_id=? AND leg=?", (wid, job["leg"]))
+    assert cj["status"] == "done" and "A23" in cj["note"]
+    assert any("SWA checked in" in m[1] for m in sent)
+
 def test_seat_job_that_would_charge_reports_and_changes_nothing(client, worker, sent):
     import app.seat_picker as sp
     from tests.conftest import future
