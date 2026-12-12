@@ -1,6 +1,11 @@
 <!doctype html><title>Purchase Seats | Southwest Airlines</title>
 <body><h1>Review seats and pay</h1>
+<a aria-label="Modify seat selection" href="select-seats/index.html?clk=SeatMpPurh_UpgradeSeat&modify=1">Modify</a>
 <p id="seat"></p>
+<!-- a checked-in booking (the app's wording, Dec 2026): the notice covers the page until OK -->
+<div id="again" role="dialog" aria-modal="true" hidden><h2>You must check in again.</h2>
+  <p>After confirming your changes on this page please check in and retrieve your boarding passes.</p>
+  <button type="button" id="againOk">OK</button></div>
 <section><h2>Send receipt</h2><p>Receipts contain confidential billing information</p>
 <label for="emailReceiptTo" data-test="emailReceiptToLabel">Email receipt to</label><input aria-label="Email for receipt" data-test="emailReceiptToField" id="emailReceiptTo" maxlength="180" name="emailReceiptTo" type="text" value="">
 <span id="emailErr" hidden>Enter email address.</span></section>
@@ -12,7 +17,11 @@ const q = new URLSearchParams(location.search);
 document.getElementById("seat").textContent = "Seat " + q.get("seat");
 document.getElementById("hidden").textContent = q.get("due") + " Dollars";
 document.getElementById("amt").textContent = q.get("due");
+const again = document.getElementById("again");
+again.hidden = !localStorage.getItem("checkedin");
+document.getElementById("againOk").onclick = () => { again.hidden = true; };
 document.getElementById("confirmSeatChange").onclick = () => {
+  if (!again.hidden) return;                                                  // the notice takes the click
   const em = document.getElementById("emailReceiptTo").value.trim();
   if (!em) { document.getElementById("emailErr").hidden = false; return; }   // like the real page: stays put
   localStorage.setItem("receipt", em);

@@ -553,6 +553,26 @@ def test_seat_picker_waits_for_free_seats_then_confirms(site, monkeypatch, tmp_p
     assert rep["current"]["seat"] == "11F" and rep["picked"] == "9A" and rep["options"][0]["seat"] == "9A"
 
 
+def test_seat_picker_retries_the_seat_link_goes_back_from_an_unfinished_change_and_oks_the_notice(site, monkeypatch, tmp_path):
+    from app import seat_picker, seats, swa
+    from app.config import settings
+
+    root = site.replace("/index.html", "")
+    monkeypatch.setattr(seat_picker, "MANAGE_URL", root + "/air/manage-reservation/index.html")
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    with swa.BrowserSearcher(profile_key="t-seat-unfinished", human=False) as b:
+        b.warm_up = lambda: None
+        b.page.goto(root + "/index.html")
+        b.page.evaluate("localStorage.clear(); sessionStorage.clear(); sessionStorage.setItem('seatLoads', '1');"
+                        "localStorage.setItem('unfinished', '14A'); localStorage.setItem('checkedin', '1');"
+                        "localStorage.setItem('deadclick', '1')")
+        prefs = {**seats.DEFAULT_PREFS, "position": "window"}
+        picker = seat_picker.SeatPicker(b, "ABC123", "Pat", "Lee", prefs, "priority", receipt_email="me@x.com")
+        changes, note = picker.run(time.time() + 30, poll=(0.2, 0.3), sleep=time.sleep)
+        assert b.page.evaluate("localStorage.getItem('seat')") == "9A"            # confirmed past the notice
+    assert note == "confirmed" and changes == [("11F", "9A (Preferred, Window)")]
+    assert picker.recheckin                                                      # told to check in again
+
 def test_seat_picker_never_confirms_a_charge(site, monkeypatch, tmp_path):
     from app import seat_picker, seats, swa
     from app.config import settings

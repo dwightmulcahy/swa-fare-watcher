@@ -18,6 +18,11 @@
 <div><div>Seat: Pat L.</div>
   <button aria-label="" role="button" type="button" id="select" aria-disabled="true" disabled><div><div><span id="selword">Select new seat to continue</span></div></div></button></div>
 <script>
+// a seat change left on the review page by an earlier visit: Southwest goes straight back there
+const left = localStorage.getItem("unfinished");
+if (left && !new URLSearchParams(location.search).has("modify")) {
+  location.replace(`../purchase.html?seat=${left}&due=0.00`); throw new Error("back to the review page");
+}
 const loads = Number(sessionStorage.getItem("seatLoads") || 0) + 1;
 sessionStorage.setItem("seatLoads", loads);
 const price = loads >= 2 ? 0 : 39;
