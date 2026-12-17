@@ -245,6 +245,9 @@ def _seat_report(report):
                 f"border:1px solid {SILVER};border-collapse:collapse;width:100%'>"
                 f"<tr style='background:#F2F2F2'><th style='padding:4px 8px;text-align:left'>Free seats you can get</th>"
                 f"<th style='padding:4px 8px;text-align:left'>Priority</th></tr>{rows}</table>")
+        if r.get("why") and r.get("picked"):
+            out += (f"<p style='{FONT};font-size:13px;color:{NAVY};margin:6px 0 0'>Why it left "
+                    f"{e((r.get('current') or {}).get('seat') or 'the old seat')}: {e(r['why'])}.</p>")
         if r.get("explanation"):
             out += f"<p style='{FONT};font-size:13px;color:{NAVY};margin:6px 0 0'>{e(r['explanation'])}</p>"
     return out

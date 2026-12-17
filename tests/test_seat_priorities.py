@@ -335,3 +335,24 @@ def test_edge_names_the_tie_breaker_that_decided():
     r = {"passenger": "Lisa F.", "current": {"seat": "4F", "label": "Priority 1"}, "picked": None,
          "options": [{"seat": "5A", "label": "Priority 1"}], "edge": "a spot further forward in the cabin"}
     assert seat_results([r], []).endswith("(same priority; 4F wins on a spot further forward in the cabin)")
+
+
+def test_a_move_says_why_it_left_the_old_seat():
+    def s(code, typ="extra", feats=()):
+        return {"seat": code, "row": int(code[:-1]), "col": code[-1], "type": typ, "price": 0,
+                "features": {"window", *feats}, "available": True, "selected": False}
+    prefs = seats.normalize({"priorities": {"exit_window": 1, "extra_window": 1, "std_window": 3},
+                             "tiebreak": ["legroom", "neighbor", "forward"], "tiebreak_v3": True})
+    assert seats.why_moved(s("3A"), s("15F", feats=["exit row"]), prefs) == \
+        "same priority; 3A wins on a spot further forward in the cabin over 15F"
+    assert seats.why_moved(s("3A"), s("20F", typ="standard"), prefs) == "Priority 1 beats 20F's Priority 3"
+    assert seats.why_moved(s("3A"), None, prefs) is None
+    from app import mailer
+    from app.worker import seat_results
+    r = {"passenger": "Lisa F.", "current": {"seat": "15F", "label": "Priority 1", "describe": "15F (exit row)", "score": 100},
+         "picked": "3A",
+         "options": [{"seat": "3A", "label": "Priority 1", "describe": "3A (Extra Legroom, Window)", "score": 100}],
+         "why": "same priority; 3A wins on a spot further forward in the cabin over 15F"}
+    assert "moved 15F → 3A (Priority 1) (same priority; 3A wins on a spot further forward" in seat_results([r], [("15F", "3A")])
+    assert "Why it left 15F: same priority; 3A wins on a spot further forward in the cabin over 15F." in \
+        mailer.render_seat_result("t", [("15F", "3A")], "ok", True, "https://x", [r])
