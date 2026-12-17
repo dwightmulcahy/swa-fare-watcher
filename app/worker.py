@@ -290,6 +290,8 @@ def seat_results(report, changes):
         if moved:
             cur = r.get("current")
             what = f"moved {cur['seat'] + ' → ' if cur else 'to '}{lbl(after) if after else r['picked']}"
+            if r.get("why"):
+                what += f" ({r['why']})"
         else:
             what = f"kept {lbl(after)}" if after else "no seat yet"
         free = [o for o in r.get("options") or [] if not after or o["seat"] != after["seat"]]

@@ -251,6 +251,7 @@ class SeatPicker:
                     "picked": new["seat"] if seats.better(new, cur, self.prefs) else None,
                     "best_here": top,
                     "edge": self._edge(new if seats.better(new, cur, self.prefs) else cur, options),
+                    "why": seats.why_moved(new, cur, self.prefs) if seats.better(new, cur, self.prefs) else None,
                     "explanation": seats.explain(new, self.prefs) if self.prefs.get("explain", True) and new
                     and seats.better(new, cur, self.prefs) else ""})
                 if seats.better(new, cur, self.prefs):

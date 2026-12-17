@@ -268,6 +268,19 @@ def edge(seat, other, prefs):
     return "a lower seat number" if (seat["row"], seat["col"]) < (other["row"], other["col"]) else None
 
 
+def why_moved(new, old, prefs):
+    """Why `new` beats `old` (the seat being left), in words, or None: a better priority, or at the same
+    priority the tie-breaker that decided."""
+    if new is None or old is None:
+        return None
+    pn, po = priority(new, prefs)[0], priority(old, prefs)[0]
+    if pn is not None and (po is None or pn < po):
+        return (f"Priority {pn} beats {old['seat']}'s Priority {po}" if po is not None
+                else f"{old['seat']} matches none of your priorities")
+    reason = edge(new, old, prefs)
+    return f"same priority; {new['seat']} wins on {reason} over {old['seat']}" if reason else None
+
+
 def _tiebreak(seat, prefs):
     a, out = attributes(seat), []
     for k in prefs.get("tiebreak") or []:
