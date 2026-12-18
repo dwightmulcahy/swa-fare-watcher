@@ -97,9 +97,10 @@ def test_digest_mode_saves_alerts_and_sends_once_a_day(worker, sent):
 
 
 def test_settings_saves_alert_mode(client):
-    from tests.test_web import admin_client
+    from tests.test_web import ADMIN_PW, admin_client
     t = admin_client(client)
-    client.post("/settings", data={"csrf": t, "email": "a@b.co", "alert_mode": "weekly"})
+    client.post("/settings", data={"csrf": t, "email": "a@b.co", "alert_mode": "weekly",
+                                  "current_password": ADMIN_PW})
     assert db.one("SELECT alert_mode FROM users WHERE username='admin'")["alert_mode"] == "weekly"
     assert "weekly digest" in client.get("/settings").text
     client.post("/settings", data={"csrf": t, "email": "a@b.co", "alert_mode": "bogus"})
