@@ -8,6 +8,8 @@
   <form method="post" action="/settings" class="row end">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label class="grow">Email alerts to <input name="email" type="email" value="{{ user.email }}" placeholder="you@example.com"></label>
+    <label>Current password <input name="current_password" type="password" autocomplete="current-password">
+      <span class="hint">Required only when changing your email (used for password recovery).</span></label>
     <label>Send
       <select name="alert_mode">
         {% for v, t in [("instant", "each deal as it's found"), ("daily", "a daily digest"), ("weekly", "a weekly digest")] %}

@@ -98,6 +98,8 @@ open http://localhost:8080   # sign in as admin
 
 If `ADMIN_PASSWORD` is blank, a temporary admin password is printed once in `docker compose logs`. `ADMIN_PASSWORD` is only used on that first start; to reset a forgotten password later run `docker exec -it <container> python -m app reset-password <username>` (prints a temporary password, signs the user out, and asks for a new one at sign-in).
 
+On the sign-in page, **Reset password** lets a user request a one-time code sent to their saved account email (requires working Gmail SMTP). Paste the code into the reset form and choose a new password. Codes expire in 15 minutes, cannot be reused, and are invalidated by changes to the account email or password, revocation, or account expiry settings. Resetting signs out existing sessions and leaves two-step sign-in enabled. Changing your email in Settings now requires your current password because it is also used for recovery. If no email is saved or email delivery is unavailable, use the administrator or server reset command above.
+
 Put it behind an HTTPS reverse proxy (Caddy, Traefik, nginx, Cloudflare Tunnel) before giving others access, then set `COOKIE_SECURE=true` and `BASE_URL=https://…`.
 
 QNAP: `docker compose -f compose.qnap.yaml pull && docker compose -f compose.qnap.yaml up -d` (uses the published image and `QNAP_DATA_DIR`).
