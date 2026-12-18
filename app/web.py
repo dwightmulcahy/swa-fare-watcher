@@ -16,12 +16,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote_plus, urlsplit
 
-from fastapi import FastAPI, Request
+from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import airports, applog, buildinfo, db, envfile, envspec, seats, swa, trends
+from . import airports, applog, buildinfo, db, envfile, envspec, password_reset, seats, swa, trends
 from . import worker as worker_mod
 from .config import settings
 from .mailer import fmt_dur
@@ -164,7 +164,8 @@ def create_app(worker=None, start_worker=True):
     login_failures = defaultdict(list)     # per address and per "user:<name>", failure times
     dummy_hash = hash_password(new_token())  # unknown usernames cost the same time as wrong passwords
     proxy_warned = []
-    mfa_pending = {}   # token hash -> (user id, expires, wrong codes)
+    mfa_pending = {}   # token hash -> (user id, expires, wrong codes, password hash)
+    reset_requests = []  # bounded (address, timestamp) list for email request throttling
     mfa_enroll = {}    # session token hash -> secret being set up
 
     @app.exception_handler(Redirect)
@@ -357,6 +358,46 @@ def create_app(worker=None, start_worker=True):
             applog.warn(f"Sign-ins come through a proxy at {ip} that the app doesn't trust, so sign-in limits "
                         f"treat everyone as one address: set FORWARDED_ALLOW_IPS={ip}", source="web")
 
+    def reset_page(request, **ctx):
+        response = render(request, "reset_password.html", **ctx)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.get("/reset-password", response_class=HTMLResponse)
+    def reset_password_page(request: Request):
+        return reset_page(request)
+
+    @app.post("/reset-password/request")
+    async def request_password_reset(request: Request, background_tasks: BackgroundTasks):
+        f = await request.form()
+        name = str(f.get("username", "")).strip()
+        ip = request.client.host if request.client else "?"
+        _check_proxy(request, ip)
+        now = time.monotonic()
+        reset_requests[:] = [(address, ts) for address, ts in reset_requests if ts > now - WINDOW]
+        # Always use the same response, even for unknown, disabled or throttled accounts.
+        if len(reset_requests) < 30 and sum(address == ip for address, _ in reset_requests) < 5:
+            reset_requests.append((ip, now))
+            if 0 < len(name) <= 128:
+                background_tasks.add_task(password_reset.request_reset, name)
+        return reset_page(request, requested=True)
+
+    @app.post("/reset-password/complete")
+    async def complete_password_reset(request: Request):
+        f = await request.form()
+        code = str(f.get("code", "")).strip()
+        new, confirm = (str(f.get(k, "")) for k in ("new", "confirm"))
+        if not 10 <= len(new) <= 1024:
+            return reset_page(request, requested=True, err="Use 10 to 1024 characters.", status=400)
+        if new != confirm:
+            return reset_page(request, requested=True, err="New passwords don't match.", status=400)
+        if not password_reset.complete(code, new):
+            return reset_page(request, requested=True, err="Invalid or expired reset code.", status=400)
+        response = RedirectResponse("/login?ok=Password+reset.+Sign+in+with+your+new+password.", status_code=303)
+        response.delete_cookie(COOKIE)
+        response.delete_cookie(MFA_COOKIE, path="/login")
+        return response
+
     @app.post("/login")
     async def login(request: Request):
         ip = request.client.host if request.client else "?"
@@ -386,7 +427,7 @@ def create_app(worker=None, start_worker=True):
             now = time.time()
             for k in [k for k, v in mfa_pending.items() if v[1] < now]:
                 mfa_pending.pop(k)
-            mfa_pending[token_hash(tok)] = (u["id"], now + 300, 0)
+            mfa_pending[token_hash(tok)] = (u["id"], now + 300, 0, u["pw_hash"])
             resp = render(request, "login_code.html")
             resp.set_cookie(MFA_COOKIE, tok, max_age=300, httponly=True, samesite="strict", path="/login",
                             secure=settings.cookie_secure)
@@ -421,6 +462,9 @@ def create_app(worker=None, start_worker=True):
         if not p or p[1] < time.time():
             raise Redirect("/login?err=" + quote_plus("That took too long. Sign in again."))
         u = db.one("SELECT * FROM users WHERE id=?", (p[0],))
+        if not u or not db.user_can_run(u) or u["pw_hash"] != p[3] or not u["totp_secret"]:
+            mfa_pending.pop(token_hash(tok), None)
+            raise Redirect("/login?err=Sign+in+again")
         ukey = "user:" + u["username"].lower()
         if len(_recent(ip)) >= IP_LIMIT or len(_recent(ukey)) >= USER_LIMIT:
             mfa_pending.pop(token_hash(tok), None)
@@ -433,7 +477,7 @@ def create_app(worker=None, start_worker=True):
             if p[2] + 1 >= 3:   # three wrong codes: start again from the password
                 mfa_pending.pop(token_hash(tok), None)
                 raise Redirect("/login?err=" + quote_plus("Wrong code. Sign in again."))
-            mfa_pending[token_hash(tok)] = (p[0], p[1], p[2] + 1)
+            mfa_pending[token_hash(tok)] = (p[0], p[1], p[2] + 1, p[3])
             return render(request, "login_code.html", err="That code didn't work. Try the newest one.", status=401)
         mfa_pending.pop(token_hash(tok), None)
         login_failures.pop(ip, None)
@@ -1340,6 +1384,8 @@ def create_app(worker=None, start_worker=True):
         email = str(f.get("email", "")).strip()
         if email and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
             raise Redirect("/settings?err=Enter+a+valid+email+address")
+        if email != u["email"] and not verify_password(str(f.get("current_password", "")), u["pw_hash"]):
+            raise Redirect("/settings?err=Enter+your+current+password+to+change+your+email")
         mode = str(f.get("alert_mode", "instant"))
         mode = mode if mode in ("instant", "daily", "weekly") else "instant"
         with db.tx() as con:

@@ -32,6 +32,19 @@ CREATE TABLE IF NOT EXISTS sessions(
   csrf TEXT NOT NULL,
   expires_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS password_resets(
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at INTEGER NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS invalidate_password_reset
+AFTER UPDATE OF email, pw_hash, active, is_admin, expires_at ON users
+WHEN OLD.email IS NOT NEW.email OR OLD.pw_hash IS NOT NEW.pw_hash
+  OR OLD.active IS NOT NEW.active OR OLD.is_admin IS NOT NEW.is_admin
+  OR OLD.expires_at IS NOT NEW.expires_at
+BEGIN
+  DELETE FROM password_resets WHERE user_id=NEW.id;
+END;
 CREATE TABLE IF NOT EXISTS watches(
   id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
