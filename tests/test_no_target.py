@@ -40,7 +40,7 @@ def test_no_target_emails_only_the_cheapest_flight_and_only_when_it_drops(worker
     assert worker.run_user(uid)["hits"] == 0      # same price again: quiet
 
 
-def test_no_target_round_trip_reports_the_cheapest_pair():
+def test_no_target_round_trip_reports_the_cheapest_pair(fixed_today):
     w = rt(max_price=None, max_points=None)
     legs = {"out": {"2026-12-18": [flight("A", 150, 12000)], "2026-12-19": [flight("B", 90, 7000)]},
             "ret": {d: [flight("R" + d[-2:], 100, 8000)] for d in ("2026-12-20", "2026-12-21", "2026-12-22")}}

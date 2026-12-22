@@ -38,7 +38,7 @@ def tagged(key, cash, points, frm, to):
     return {**flight(key, cash, points), "origin": frm, "dest": to}
 
 
-def test_round_trip_can_mix_airports_unless_told_not_to():
+def test_round_trip_can_mix_airports_unless_told_not_to(fixed_today):
     w = rt(origin="SJO,LIR", destination="HOU", dates="2026-12-18", nights_min=2, nights_max=2)
     legs = {"out": {"2026-12-18": [tagged("A", 150, 12000, "SJO", "HOU"), tagged("B", 100, 9000, "LIR", "HOU")]},
             "ret": {"2026-12-20": [tagged("C", 90, 7000, "HOU", "SJO"), tagged("D", 160, 13000, "HOU", "LIR")]}}

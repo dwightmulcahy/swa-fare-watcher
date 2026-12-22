@@ -42,7 +42,7 @@ def test_oneway_has_no_return_leg():
     assert swa.return_dates(w, TODAY) == [] and [leg for leg, _ in swa.search_legs(w, TODAY)] == ["out", "out"]
 
 
-def test_cheapest_round_trip_is_the_cheapest_flight_each_way():
+def test_cheapest_round_trip_is_the_cheapest_flight_each_way(fixed_today):
     w = rt(dates="2026-12-18", nights_min=2, nights_max=2)
     legs = {
         "out": {"2026-12-18": [flight("A", 150, 12000), flight("B", 99, 9000), flight("C", 60, 4000, stops=2)]},
@@ -54,7 +54,7 @@ def test_cheapest_round_trip_is_the_cheapest_flight_each_way():
     assert t["matched"] and t["nights"] == 2
 
 
-def test_two_one_ways_can_mix_cash_and_points():
+def test_two_one_ways_can_mix_cash_and_points(fixed_today):
     w = rt(dates="2026-12-18", nights_min=2, nights_max=2, min_cpp=1.5)
     legs = {
         "out": {"2026-12-18": [flight("A", 100, 10000)]},   # 0.94 ¢/pt -> pay cash
@@ -67,7 +67,7 @@ def test_two_one_ways_can_mix_cash_and_points():
     assert t2["use"] in ("Cash", "Points")  # one payment for the whole trip
 
 
-def test_return_leg_has_its_own_departure_window():
+def test_return_leg_has_its_own_departure_window(fixed_today):
     w = rt(dates="2026-12-18", nights_min=2, nights_max=2, ret_depart_after="15:00")
     legs = {"out": {"2026-12-18": [flight("A", 100, 9000, depart="08:00")]},
             "ret": {"2026-12-20": [flight("B", 80, 6000, depart="09:00"), flight("C", 140, 9000, depart="17:30")]}}
@@ -75,7 +75,7 @@ def test_return_leg_has_its_own_departure_window():
     assert t["ret_cash"]["key"] == "C"
 
 
-def test_price_target_applies_to_the_total():
+def test_price_target_applies_to_the_total(fixed_today):
     w = rt(dates="2026-12-18", nights_min=2, nights_max=2, max_price=200, max_points=None)
     legs = {"out": {"2026-12-18": [flight("A", 120, 9000)]}, "ret": {"2026-12-20": [flight("B", 110, 9000)]}}
     assert not swa.roundtrips(w, legs)[0]["matched"]  # 230 > 200 even though each leg is under

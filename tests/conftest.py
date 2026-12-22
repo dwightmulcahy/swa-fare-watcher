@@ -1,9 +1,10 @@
 import datetime as dt
 import re
+import types
 
 import pytest
 
-from app import db, mailer
+from app import db, mailer, swa
 from app.config import settings
 from app.worker import Worker
 
@@ -82,6 +83,16 @@ def tmp_data(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "code_poll_seconds", 0.05)
     db.init()
     yield tmp_path
+
+
+@pytest.fixture
+def fixed_today(monkeypatch):
+    """The fare logic drops past dates: pin its clock for tests with hardcoded 2026 dates."""
+    class FixedDate(dt.date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 11, 8)
+    monkeypatch.setattr(swa, "dt", types.SimpleNamespace(**{**vars(dt), "date": FixedDate}))
 
 
 class _Sent(list):
