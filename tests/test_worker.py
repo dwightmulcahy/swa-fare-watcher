@@ -461,7 +461,7 @@ def test_budget_keeps_nearest_dates(monkeypatch):
     assert fit_budget(plan, 2) == plan
 
 
-def test_round_trip_dates_stay_in_pairs_so_the_calendar_finds_a_trip(monkeypatch):
+def test_round_trip_dates_stay_in_pairs_so_the_calendar_finds_a_trip(monkeypatch, fixed_today):
     """The 'Visit Lena' case: LIR-JAX, out Apr 7-25, 5-10 nights. A small page budget used to keep
     the 7 nearest outbound and 2 nearest return dates (Apr 12-13), so no pair fit and the run found
     nothing, although the calendar had Apr 10 + Apr 15."""

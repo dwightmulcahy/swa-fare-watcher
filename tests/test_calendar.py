@@ -47,7 +47,7 @@ def test_pick_points_only_day_under_points_target():
     assert swa.calendar_pick(ow(), cal, [("out", "2026-12-18")], 6) == [("out", "2026-12-18")]
 
 
-def test_pick_roundtrip_by_pair_sum():
+def test_pick_roundtrip_by_pair_sum(fixed_today):
     w = rt()  # out 18/19, back 20-22, max $300 / 25k pts per person
     legs = swa.search_legs(w)
     cal = {"out": {"2026-12-18": {"cash": 120, "points": 9000}, "2026-12-19": {"cash": 250, "points": 20000}},
