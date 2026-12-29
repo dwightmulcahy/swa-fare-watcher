@@ -299,7 +299,9 @@ def create_app(worker=None, start_worker=True):
         out = []
         for r in rows:
             d = dict(r)
-            d["shot_url"] = f"/log/shot/{d['id']}" if d.pop("attachment", None) else None
+            att = d.pop("attachment", None)
+            d["shot_url"] = f"/log/shot/{d['id']}" if att else None
+            d["shot_kind"] = "zip" if att and att.endswith(".zip") else "image" if att else None
             out.append(d)
         return out
 
@@ -312,6 +314,9 @@ def create_app(worker=None, start_worker=True):
         path = applog.attachment_path(row["attachment"])
         if not path:
             return JSONResponse({"error": "screenshot no longer available"}, status_code=404)
+        if path.suffix == ".zip":
+            return FileResponse(path, media_type="application/zip", filename=path.name,
+                                headers={"Cache-Control": "private, no-store"})
         return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
 
     @app.get("/log", response_class=HTMLResponse)

@@ -474,7 +474,9 @@ document.addEventListener("DOMContentLoaded", () => {
                Object.assign(document.createElement("pre"), { textContent: lines.slice(1).join("\n") }));
       msg.append(d);
     } else msg.textContent = r.message;
-    if (r.shot_url) {
+    if (r.shot_url && r.shot_kind === "zip") {
+      msg.append(" ", Object.assign(document.createElement("a"), { href: r.shot_url, textContent: "Debug files (zip)" }));
+    } else if (r.shot_url) {
       const d = Object.assign(document.createElement("details"), { className: "shot" });
       const a = Object.assign(document.createElement("a"), { href: r.shot_url, target: "_blank", rel: "noopener" });
       a.append(Object.assign(document.createElement("img"), { src: r.shot_url, alt: "What the browser showed", loading: "lazy" }));

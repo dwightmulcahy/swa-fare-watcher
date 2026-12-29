@@ -283,6 +283,15 @@ def test_refused_calendar_is_a_bot_block(site, monkeypatch, tmp_path):
         with pytest.raises(swa.Blocked) as e:
             b.calendar("JAX", "LIR", "2027-04-01", 1, "USD")
     assert e.value.where == "calendar" and "403050700" in e.value.reason and "bot detection" in e.value.reason
+    import json
+    import zipfile
+    z = zipfile.ZipFile(e.value.bundle)          # what led to it, for debugging
+    names = z.namelist()
+    assert {"current.html", "settings.json", "southwest-answer.json", "README.txt"} <= set(names)
+    assert any(n.startswith("before-") for n in names)
+    assert "403050700" in z.read("southwest-answer.json").decode()
+    snap = json.loads(z.read("settings.json"))
+    assert "SWA_SEARCH_DELAY" in snap and snap["GMAIL_APP_PASSWORD"] in ("(set)", "(blank)")
 
 def test_points_calendar_without_the_form_opens_dollars_and_switches(site, monkeypatch, tmp_path):
     from app.config import settings

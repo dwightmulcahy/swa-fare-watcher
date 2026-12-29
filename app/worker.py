@@ -1913,6 +1913,13 @@ class Worker:
         applog.error(f"Southwest blocked the {e.where} ({e.reason}). Run stopped; scheduled runs paused "
                      f"until {until.replace('T', ' ')}.", user_id=user["id"], source="run",
                      attachment=getattr(e, "screenshot", None))
+        snap = swa.settings_snapshot()
+        changed = swa.settings_changed(snap)
+        applog.info(f"Block details: version {snap.get('version')} ({snap.get('commit') or 'no commit'}); "
+                    + ("the pages before it, the page now, Southwest's answer and every setting are in the "
+                       "attached zip" if getattr(e, "bundle", None) else "no page copies could be saved")
+                    + "\nSettings changed from their defaults:\n" + ("\n".join(changed) or "(none)"),
+                    user_id=user["id"], source="run", attachment=getattr(e, "bundle", None))
         if user["email"]:
             mailer.send(user["email"], "Fare Watcher paused: Southwest blocked a request",
                         f"<p>While checking fares, Southwest showed a block or challenge page "
@@ -1920,7 +1927,8 @@ class Worker:
                         f"<p>The run stopped straight away, and scheduled runs are paused until "
                         f"<b>{until.replace('T', ' ')}</b>. You can still press <i>Search now</i>; "
                         f"opening southwest.com yourself in a normal browser first can help.</p>"
-                        f"<p>A screenshot is in the Log tab.</p>")
+                        f"<p>A screenshot and debug files (the pages before it, the page now, Southwest's answer and "
+                        f"the settings) are in the Log tab.</p>")
 
     @staticmethod
     def _finish_run(run_id, watch_id, note, searches, failures, matches):

@@ -645,3 +645,19 @@ def test_searches_run_signed_out_and_the_browser_is_reset_after_a_refusal(worker
     worker.run_user(uid)
     assert not prof.exists()                                          # fresh browser after two in a row
     assert db.one("SELECT 1 FROM logs WHERE message LIKE '%Search browser reset%403050700%'")
+
+
+def test_a_block_logs_the_version_and_the_settings_changed(worker, sent, monkeypatch, tmp_path):
+    from app import swa
+    monkeypatch.setenv("SWA_SEARCH_DELAY", "99,120")
+    uid = make_user()
+    bundle = tmp_path / "debug" / "b.zip"
+    bundle.parent.mkdir(parents=True)
+    bundle.write_bytes(b"PK\x05\x06" + b"\0" * 18)
+    from app.config import settings
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    worker._pause_after_block(db.one("SELECT * FROM users WHERE id=?", (uid,)),
+                              swa.Blocked("calendar", "Southwest refused the request (code 403050700)", bundle=bundle))
+    row = db.one("SELECT * FROM logs WHERE message LIKE 'Block details%'")
+    assert "SWA_SEARCH_DELAY=99,120" in row["message"] and row["attachment"].endswith("b.zip")
+    assert "debug files" in sent[-1][2]

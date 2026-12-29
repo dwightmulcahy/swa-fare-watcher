@@ -48,9 +48,27 @@ class Blocked(RuntimeError):
     """Southwest answered with a challenge or block page. The run stops at once: pressing on
     after a challenge is the clearest bot signal there is."""
 
-    def __init__(self, where, reason, screenshot=None):
+    def __init__(self, where, reason, screenshot=None, bundle=None):
         super().__init__(f"Southwest blocked the {where}: {reason}")
-        self.where, self.reason, self.screenshot = where, reason, screenshot
+        self.where, self.reason, self.screenshot, self.bundle = where, reason, screenshot, bundle
+
+
+def settings_snapshot():
+    """Every setting as the app runs it (secrets only as set/blank), plus the version: saved with a block."""
+    from . import buildinfo, envspec
+    b = buildinfo.load()
+    out = {"version": b.get("version"), "commit": b.get("commit")}
+    for name, st in envspec.ALL.items():
+        val = os.environ.get(name, st.default)
+        out[name] = ("(set)" if val else "(blank)") if st.kind == "secret" else val
+    return out
+
+
+def settings_changed(snap):
+    """The settings in a snapshot that differ from their defaults, as NAME=value lines."""
+    from . import envspec
+    return [f"{k}={v}" for k, v in snap.items() if k in envspec.ALL and envspec.ALL[k].kind != "secret"
+            and v != envspec.ALL[k].default]
 
 
 def _site_host():
@@ -1096,6 +1114,7 @@ class BrowserSearcher:
         self.humanize = settings.humanize if human is None else human
         self._pw = self._ctx = self.page = self.human = None
         self._tmp_profile = None
+        self._pages = []          # [(url, html, time)]: the last few pages, as they were before each action
         self.shape_errors = 0     # fare responses the parser didn't recognise this session
         self._warmed = False
         self.channel = None
@@ -1214,7 +1233,53 @@ class BrowserSearcher:
     def check_blocked(self, where, response=None):
         reason = self.blocked_reason(response)
         if reason:
-            raise Blocked(where, reason, self.capture(f"blocked-{where}"))
+            raise self._blocked(where, reason)
+
+    def _remember_page(self):
+        """Keep the page as it is before a click or a page load, so a block can show what led to it."""
+        try:
+            url, page = self.page.url, self.page.content()
+        except Exception:
+            return
+        now = dt.datetime.now().isoformat(timespec="seconds")
+        if self._pages and self._pages[-1][0] == url:
+            self._pages[-1] = (url, page, now)
+        else:
+            self._pages = (self._pages + [(url, page, now)])[-3:]
+
+    def _blocked(self, where, reason, payloads=None):
+        """A Blocked with its screenshot and a zip of what led to it: the pages before (as they were
+        before the last actions), the page now, Southwest's answer and the settings."""
+        import zipfile
+        tag = f"blocked-{where.replace(' ', '-')}"
+        shot = self.capture(tag)
+        bundle = None
+        try:
+            d = settings.debug_dir / "blocked"
+            d.mkdir(parents=True, exist_ok=True)
+            bundle = d / f"{dt.datetime.now():%Y%m%d-%H%M%S}-{tag}.zip"
+            try:
+                now_url, now_html = self.page.url, self.page.content()
+            except Exception:
+                now_url, now_html = "", ""
+            index = [f"{where}: {reason}", ""]
+            with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as z:
+                for i, (url, page, at) in enumerate(getattr(self, "_pages", []), 1):
+                    z.writestr(f"before-{i}.html", page)
+                    index.append(f"before-{i}.html  {at}  {url}")
+                z.writestr("current.html", now_html)
+                index.append(f"current.html  {dt.datetime.now().isoformat(timespec='seconds')}  {now_url}")
+                if payloads:
+                    z.writestr("southwest-answer.json", json.dumps(payloads, indent=2, default=str)[:2_000_000])
+                    index.append("southwest-answer.json  what Southwest's API answered")
+                z.writestr("settings.json", json.dumps(settings_snapshot(), indent=2))
+                index.append("settings.json  every setting as the app ran it (secrets only as set/blank)")
+                if shot:
+                    z.write(shot, "screenshot.png")
+                z.writestr("README.txt", "\n".join(index) + "\n")
+        except Exception:
+            bundle = None
+        return Blocked(where, reason, shot, bundle)
 
     def _note_request(self, req):
         """Remember protection-style request header names (names only) sent to Southwest."""
@@ -1310,6 +1375,7 @@ class BrowserSearcher:
         if not self.humanize:
             return
         try:
+            self._remember_page()
             resp = self.page.goto(settings.home_url, wait_until="domcontentloaded", timeout=60_000)
             self.check_blocked("home page", resp)
             self.human.read(self.human.rng.uniform(3, 7))
@@ -1444,6 +1510,7 @@ class BrowserSearcher:
             pass
 
     def _click(self, el):
+        self._remember_page()
         if self.humanize:
             self.human.click(el)
         else:
@@ -1481,6 +1548,7 @@ class BrowserSearcher:
         except Exception:
             resp = None
         if resp is None:
+            self._remember_page()
             resp = page.goto(settings.book_url, wait_until="domcontentloaded", timeout=60_000)
         self.check_blocked("Book a Flight page", resp)
         if self.humanize:
@@ -1889,6 +1957,7 @@ class BrowserSearcher:
             with self.page.expect_response(
                 lambda r: SHOPPING_API in r.url and r.request.method == "POST", timeout=60_000
             ) as info:
+                self._remember_page()
                 self.page.goto(f"{SEARCH_URL}?{urlencode(q)}", wait_until="domcontentloaded")
             payload = info.value.json()
             self.raise_if_refused("flight search", [("", payload)])
@@ -2005,6 +2074,7 @@ class BrowserSearcher:
         self._cal_shown = None
 
         def go():
+            self._remember_page()
             self.page.goto(f"{settings.calendar_url}?{urlencode(q)}", wait_until="domcontentloaded")
         try:
             days, payloads = self._collect_calendar(go, tag, wait=CALENDAR_WAIT)
@@ -2031,8 +2101,8 @@ class BrowserSearcher:
         request") is its bot detection refusing this browser, not a broken request: stop like any block."""
         codes = _refused(payloads)
         if codes:
-            raise Blocked(where, f"Southwest refused the request (code {', '.join(dict.fromkeys(codes))}: its bot "
-                                 "detection)", self.capture(f"blocked-{where.replace(' ', '-')}"))
+            raise self._blocked(where, f"Southwest refused the request (code {', '.join(dict.fromkeys(codes))}: "
+                                       "its bot detection)", payloads)
 
     def _form_calendar(self, origin, dest, date, adults, fare_type, tag):
         """Open the calendar from the Book a Flight form ("Search with low fare calendar", plus
