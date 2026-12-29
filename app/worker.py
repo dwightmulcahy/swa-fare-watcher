@@ -1287,6 +1287,18 @@ class Worker:
         return sent
 
     @staticmethod
+    def check_chrome(searcher):
+        """Log when the search browser's Chrome version changes (the image updates Chrome on its own),
+        so blocks can be lined up against Chrome updates. Returns (old, new) on a change."""
+        info = searcher.browser_info() if hasattr(searcher, "browser_info") else {}
+        new, old = info.get("chrome"), db.get_state("chrome-version")
+        if not new or new == old:
+            return None
+        db.set_state("chrome-version", new)
+        applog.info(f"Chrome {'updated: ' + old + ' → ' if old else 'version: '}{new}", source="browser")
+        return old, new
+
+    @staticmethod
     def check_gpu(searcher, day=None):
         """Once a day: if pages see software rendering (SwiftShader) instead of the GPU, warn the
         admins by email with the reason (SWA_GPU off, device not passed in, or no permission)."""
@@ -1517,6 +1529,7 @@ class Worker:
                             remaining=lambda: total - done, single=one_visit)
             with visits as searcher:
                 self.check_gpu(searcher)
+                self.check_chrome(searcher)
                 try:
                     if creds and hasattr(searcher, "ensure_signed_in"):
                         self.phase(user_id, "Opening southwest.com and checking you're signed in")
@@ -1915,9 +1928,12 @@ class Worker:
                      attachment=getattr(e, "screenshot", None))
         snap = swa.settings_snapshot()
         changed = swa.settings_changed(snap)
-        applog.info(f"Block details: version {snap.get('version')} ({snap.get('commit') or 'no commit'}); "
+        br = getattr(e, "browser", None) or {}
+        applog.info(f"Block details: version {snap.get('version')} ({snap.get('commit') or 'no commit'}), "
+                    f"Chrome {br.get('chrome') or 'unknown'}; "
                     + ("the pages before it, the page now, Southwest's answer and every setting are in the "
                        "attached zip" if getattr(e, "bundle", None) else "no page copies could be saved")
+                    + (f"\nUser agent: {br['userAgent']}" if br.get("userAgent") else "")
                     + "\nSettings changed from their defaults:\n" + ("\n".join(changed) or "(none)"),
                     user_id=user["id"], source="run", attachment=getattr(e, "bundle", None))
         if user["email"]:

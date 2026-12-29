@@ -292,6 +292,8 @@ def test_refused_calendar_is_a_bot_block(site, monkeypatch, tmp_path):
     assert "403050700" in z.read("southwest-answer.json").decode()
     snap = json.loads(z.read("settings.json"))
     assert "SWA_SEARCH_DELAY" in snap and snap["GMAIL_APP_PASSWORD"] in ("(set)", "(blank)")
+    assert snap["browser"]["chrome"] and "Chrome/" in snap["browser"]["userAgent"]
+    assert e.value.browser["chrome"] == snap["browser"]["chrome"]
 
 def test_points_calendar_without_the_form_opens_dollars_and_switches(site, monkeypatch, tmp_path):
     from app.config import settings
