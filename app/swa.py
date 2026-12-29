@@ -51,6 +51,7 @@ class Blocked(RuntimeError):
     def __init__(self, where, reason, screenshot=None, bundle=None):
         super().__init__(f"Southwest blocked the {where}: {reason}")
         self.where, self.reason, self.screenshot, self.bundle = where, reason, screenshot, bundle
+        self.browser = {}     # Chrome's version and user agent at the block
 
 
 def settings_snapshot():
@@ -1247,6 +1248,19 @@ class BrowserSearcher:
         else:
             self._pages = (self._pages + [(url, page, now)])[-3:]
 
+    def browser_info(self):
+        """The browser Southwest sees: Chrome's full version and the user agent ({} if unknown)."""
+        try:
+            return self.page.evaluate("""async () => {
+                const d = navigator.userAgentData;
+                const hi = d ? await d.getHighEntropyValues(["fullVersionList", "platformVersion"]) : {};
+                const chrome = (hi.fullVersionList || []).find(b => /Chrome/.test(b.brand));
+                return {chrome: chrome ? chrome.version : (navigator.userAgent.match(/Chrome\\/([\\d.]+)/) || [])[1],
+                        userAgent: navigator.userAgent, platform: hi.platformVersion || navigator.platform};
+            }""") or {}
+        except Exception:
+            return {}
+
     def _blocked(self, where, reason, payloads=None):
         """A Blocked with its screenshot and a zip of what led to it: the pages before (as they were
         before the last actions), the page now, Southwest's answer and the settings."""
@@ -1272,14 +1286,17 @@ class BrowserSearcher:
                 if payloads:
                     z.writestr("southwest-answer.json", json.dumps(payloads, indent=2, default=str)[:2_000_000])
                     index.append("southwest-answer.json  what Southwest's API answered")
-                z.writestr("settings.json", json.dumps(settings_snapshot(), indent=2))
+                browser = self.browser_info()
+                z.writestr("settings.json", json.dumps({**settings_snapshot(), "browser": browser}, indent=2))
                 index.append("settings.json  every setting as the app ran it (secrets only as set/blank)")
                 if shot:
                     z.write(shot, "screenshot.png")
                 z.writestr("README.txt", "\n".join(index) + "\n")
         except Exception:
             bundle = None
-        return Blocked(where, reason, shot, bundle)
+        e = Blocked(where, reason, shot, bundle)
+        e.browser = locals().get("browser") or self.browser_info()
+        return e
 
     def _note_request(self, req):
         """Remember protection-style request header names (names only) sent to Southwest."""

@@ -661,3 +661,13 @@ def test_a_block_logs_the_version_and_the_settings_changed(worker, sent, monkeyp
     row = db.one("SELECT * FROM logs WHERE message LIKE 'Block details%'")
     assert "SWA_SEARCH_DELAY=99,120" in row["message"] and row["attachment"].endswith("b.zip")
     assert "debug files" in sent[-1][2]
+
+
+def test_chrome_version_changes_are_logged(worker):
+    class B:
+        def __init__(self, v): self.v = v
+        def browser_info(self): return {"chrome": self.v, "userAgent": "UA"}
+    assert worker.check_chrome(B("143.0.7499.40")) == (None, "143.0.7499.40")
+    assert worker.check_chrome(B("143.0.7499.40")) is None                  # unchanged: nothing logged
+    assert worker.check_chrome(B("144.0.7559.20")) == ("143.0.7499.40", "144.0.7559.20")
+    assert db.one("SELECT 1 FROM logs WHERE message='Chrome updated: 143.0.7499.40 → 144.0.7559.20'")
