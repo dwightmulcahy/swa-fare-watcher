@@ -111,7 +111,7 @@
     <tbody>{% for r in watch_log %}
     <tr class="lvl-{{ r.level }}"><td class="nowrap small">{{ r.ts|when }}</td>
       <td><span class="pill {{ {'error': 'bad', 'warn': 'warn'}.get(r.level, '') }}">{{ r.level }}</span></td>
-      <td class="msg small">{{ r.message.split('\n')[0] }}{% if r.shot_url %} <a href="{{ r.shot_url }}" target="_blank" rel="noopener">screenshot</a>{% endif %}</td></tr>{% endfor %}
+      <td class="msg small">{{ r.message.split('\n')[0] }}{% if r.shot_url %} <a href="{{ r.shot_url }}" target="_blank" rel="noopener">{{ "debug files" if r.shot_kind == "zip" else "screenshot" }}</a>{% endif %}</td></tr>{% endfor %}
     </tbody>
   </table>
   {% else %}<p class="muted">Nothing logged for this watch yet.</p>{% endif %}
